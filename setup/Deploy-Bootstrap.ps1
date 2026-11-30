@@ -33,8 +33,9 @@
 .PARAMETER source
     GitHub branch, tag, or commit to download and run.
 .PARAMETER tagsFile
-    Optional path to a tags.json file to use instead of the downloaded ref's default setup/tags.json.
-    This is the bootstrap equivalent of manually replacing setup/tags.json before running Deploy-GuardrailsSolutionAccelerator directly.
+    Optional client tags file. When the selected installer supports tag protection, only custom tags are applied
+    from this file; Solution, ReleaseVersion, and ReleaseDate come from setup/tags.json on GitHub at -source.
+    Older installers retain their original tag handling.
 .PARAMETER update
     Update an existing deployment.
 .PARAMETER newComponents
@@ -42,6 +43,14 @@
     If omitted for a file-based new deployment, the downstream deploy command uses its own default component set.
 .PARAMETER componentsToUpdate
     Specific components to update. If omitted, the downstream deploy command updates its default set of components.
+.PARAMETER removeExistingDeployment
+    Fresh install only. Remove an existing Guardrails deployment (resource group, Lighthouse delegation, Defender for Cloud
+    role assignments, soft-deleted Key Vault) before deploying. Intended for CI/CD pipelines redeploying into a subscription
+    that already holds a manual installation. Permanently deletes the existing Log Analytics workspace data. Requires a
+    -source that supports this option.
+.PARAMETER existingResourceGroupName
+    With -removeExistingDeployment, the resource group of the existing deployment when it cannot be discovered from the
+    configured name or the Guardrails 'Solution' tag, or when more than one candidate exists.
 .PARAMETER timeoutSec
     Timeout in seconds for the bootstrap script's GitHub HTTP requests. If omitted, the default is 120 seconds.
 .PARAMETER yes
@@ -55,14 +64,17 @@
     # Account PowerShell modules, runbooks, Lighthouse reporting support, and Defender for Cloud support.
     ./Deploy-Bootstrap.ps1 -configFile ./config.json -source main -newComponents CoreComponents,CentralizedCustomerReportingSupport,CentralizedCustomerDefenderForCloudSupport
 .EXAMPLE
-    # Replace the downloaded setup/tags.json with a client-specific tags file before a fresh install.
+    # Supply custom tags from a client-specific file before a fresh install.
     ./Deploy-Bootstrap.ps1 -configFile ./config.json -source main -tagsFile ./tags.json
+.EXAMPLE
+    # Pipeline redeployment: remove a previous (for example manual) installation first, then install fresh without prompts.
+    ./Deploy-Bootstrap.ps1 -configFile ./config.json -source main -newComponents CoreComponents,CentralizedCustomerReportingSupport -removeExistingDeployment -yes
 .EXAMPLE
     # Update the full default update set: workbook content, Guardrails PowerShell modules,
     # Automation Account runbooks, and core template-driven resources.
     ./Deploy-Bootstrap.ps1 -configFile ./config.json -source main -update
 .EXAMPLE
-    # Replace the downloaded setup/tags.json with a client-specific tags file before an update.
+    # Supply custom tags from a client-specific file before an update.
     ./Deploy-Bootstrap.ps1 -keyVault guardrails-12345 -source main -update -tagsFile ./tags.json
 .EXAMPLE
     # Update only the Guardrails PowerShell modules in the Automation Account using a local config file.
@@ -131,6 +143,14 @@ param(
     )]
     [string[]]
     $componentsToUpdate,
+
+    [Parameter(Mandatory = $false, ParameterSetName = 'newDeployment-configFile')]
+    [switch]
+    $removeExistingDeployment,
+
+    [Parameter(Mandatory = $false, ParameterSetName = 'newDeployment-configFile')]
+    [string]
+    $existingResourceGroupName,
 
     [Parameter(Mandatory = $false)]
     [string]
@@ -263,7 +283,8 @@ function Test-BootstrapSource {
     $modulesUrl
 }
 
-# Replace the downloaded setup/tags.json file with an operator-supplied one.
+# Copy the supplied tags file into the downloaded source so its installer can read
+# it from the usual location. The selected installer determines how tags are applied.
 function Set-BootstrapDownloadedTagsFile {
     param(
         [Parameter(Mandatory = $true)]
@@ -301,6 +322,16 @@ try {
         throw "-source cannot be empty or whitespace."
     }
     $source = $source.Trim()
+
+    if ($PSBoundParameters.ContainsKey('existingResourceGroupName')) {
+        if (-not $removeExistingDeployment.IsPresent) {
+            throw '-existingResourceGroupName can only be used together with -removeExistingDeployment.'
+        }
+        if ([string]::IsNullOrWhiteSpace($existingResourceGroupName)) {
+            throw "-existingResourceGroupName cannot be empty or whitespace."
+        }
+        $existingResourceGroupName = $existingResourceGroupName.Trim()
+    }
 
     # Check only the Azure commands that this bootstrap script calls directly.
     $requiredCommands = @('Get-AzContext')
@@ -402,6 +433,10 @@ try {
     else {
         Write-Host "  Tags file: Default setup/tags.json"
     }
+    if ($removeExistingDeployment.IsPresent) {
+        $existingTarget = if ($PSBoundParameters.ContainsKey('existingResourceGroupName')) { $existingResourceGroupName } else { 'discovered from config name or Guardrails Solution tag' }
+        Write-Host ("  Remove existing deployment first: Yes ({0}) - existing Log Analytics data will be permanently deleted" -f $existingTarget) -ForegroundColor Yellow
+    }
 
     # --- Confirmation: stop here unless the operator already chose -yes ---
 
@@ -445,7 +480,9 @@ try {
         $commonCommandParams.Debug = $true
     }
 
-    # Start building the deploy command input with the module URL, then add the rest.
+    # The official module URL includes -source. Installers with tag protection read
+    # that ref from the URL to fetch mandatory tags. Pass only the existing URL
+    # parameter so older installers, which lack -gitHubSourceRef, still accept the call.
     $deployParams = @{
         alternatePSModulesURL = $moduleBaseUrl
     }
@@ -474,6 +511,18 @@ try {
     }
     elseif ($PSBoundParameters.ContainsKey('newComponents')) {
         $deployParams.newComponents = $newComponents
+    }
+
+    # Only pass the teardown switches when requested so older installers, which lack
+    # these parameters, still accept the call for ordinary fresh installs.
+    if ($removeExistingDeployment.IsPresent) {
+        if (-not (Get-Command -Name Deploy-RefGuardrailsSolutionAccelerator).Parameters.ContainsKey('removeExistingDeployment')) {
+            throw "Source '$source' does not support -removeExistingDeployment. Use a newer source or remove the existing deployment with Remove-GSACoreResources first."
+        }
+        $deployParams.removeExistingDeployment = $true
+        if ($PSBoundParameters.ContainsKey('existingResourceGroupName')) {
+            $deployParams.existingResourceGroupName = $existingResourceGroupName
+        }
     }
 
     # --- Run the deployment code from the downloaded ref ---

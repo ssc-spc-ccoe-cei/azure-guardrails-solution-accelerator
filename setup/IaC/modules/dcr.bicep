@@ -1,14 +1,14 @@
 // Data Collection Rules (DCRs) for DCR-based Log Ingestion API.
 // DCRs are kind 'Direct' and expose their own logsIngestion endpoints, so no separate endpoint resource is required.
 
+// Both top-level DCRs use the same trusted tag set as the other resources.
+param mandatoryTags object
 param location string
 param logAnalyticsWorkspaceResourceId string
 // Workspace name is used to declare table existing-resource references so ARM enforces
 // resource-level readiness before the DCR is created or updated (prevents InvalidOutputTable).
 param logAnalyticsWorkspaceName string
 param dcrName string = 'guardrails-dcr'
-param releaseVersion string
-param releaseDate string
 param newDeployment bool = true
 param updateCoreResources bool = false
 
@@ -77,10 +77,7 @@ resource tableGR2ExternalUsers 'Microsoft.OperationalInsights/workspaces/tables@
 resource dataCollectionRule 'Microsoft.Insights/dataCollectionRules@2024-03-11' = if (newDeployment || updateCoreResources) {
   name: dcrName
   location: location
-  tags: {
-    releaseVersion: releaseVersion
-    releaseDate: releaseDate
-  }
+  tags: mandatoryTags
   kind: 'Direct'
   // Wait for every output-stream table to reach Succeeded before ARM validates the DCR.
   // Module-level dependsOn alone (deployment granularity) is insufficient — ARM can mark a
@@ -156,7 +153,7 @@ resource dataCollectionRule 'Microsoft.Insights/dataCollectionRules@2024-03-11' 
         // id and homeTenantId stored as _g (guid); createdDateTime as _t (datetime); nested signInActivity and customSecurityAttributes flattened
         streams: ['Custom-GuardrailsUserRaw']
         destinations: ['guardrails-law']
-        transformKql: 'source | extend id_g = toguid(id), userPrincipalName_s = tostring(userPrincipalName), displayName_s = tostring(displayName), mail_s = tostring(mail), createdDateTime_t = todatetime(createdDateTime), userType_s = tostring(userType), homeTenantId_g = toguid(homeTenantId), homeTenantResolved_b = tobool(homeTenantResolved), accountEnabled_b = tobool(accountEnabled), guardrailsExcludedMfa_b = tobool(guardrailsExcludedMfa), guardrailsExcludedAgentUser_b = tobool(guardrailsExcludedAgentUser), isMfaRegistered_b = tobool(isMfaRegistered), isMfaCapable_b = tobool(isMfaCapable), isSsprEnabled_b = tobool(isSsprEnabled), isSsprRegistered_b = tobool(isSsprRegistered), isSsprCapable_b = tobool(isSsprCapable), isPasswordlessCapable_b = tobool(isPasswordlessCapable), defaultMethod_s = tostring(defaultMethod), isSystemPreferredAuthenticationMethodEnabled_b = tobool(isSystemPreferredAuthenticationMethodEnabled), userPreferredMethodForSecondaryAuthentication_s = tostring(userPreferredMethodForSecondaryAuthentication), methodsRegistered_s = tostring(methodsRegistered), systemPreferredAuthenticationMethods_s = tostring(systemPreferredAuthenticationMethods), ReportTime_s = tostring(ReportTime), signInActivity_lastSignInDateTime_t = todatetime(signInActivity.lastSignInDateTime), signInActivity_lastSignInRequestId_g = toguid(signInActivity.lastSignInRequestId), signInActivity_lastNonInteractiveSignInDateTime_t = todatetime(signInActivity.lastNonInteractiveSignInDateTime), signInActivity_lastNonInteractiveSignInRequestId_g = toguid(signInActivity.lastNonInteractiveSignInRequestId), signInActivity_lastSuccessfulSignInDateTime_t = todatetime(signInActivity.lastSuccessfulSignInDateTime), signInActivity_lastSuccessfulSignInRequestId_g = toguid(signInActivity.lastSuccessfulSignInRequestId), customSecurityAttributes_GCCloudGuardrails_ExcludeFromMFA_b = tobool(customSecurityAttributes.GCCloudGuardrails.ExcludeFromMFA), customSecurityAttributes_Guardrails_Excludedmfa_b = tobool(customSecurityAttributes.Guardrails.Excludedmfa) | project TimeGenerated, id_g, userPrincipalName_s, displayName_s, mail_s, createdDateTime_t, userType_s, homeTenantId_g, homeTenantResolved_b, accountEnabled_b, guardrailsExcludedMfa_b, guardrailsExcludedAgentUser_b, isMfaRegistered_b, isMfaCapable_b, isSsprEnabled_b, isSsprRegistered_b, isSsprCapable_b, isPasswordlessCapable_b, defaultMethod_s, isSystemPreferredAuthenticationMethodEnabled_b, userPreferredMethodForSecondaryAuthentication_s, methodsRegistered_s, systemPreferredAuthenticationMethods_s, ReportTime_s, signInActivity_lastSignInDateTime_t, signInActivity_lastSignInRequestId_g, signInActivity_lastNonInteractiveSignInDateTime_t, signInActivity_lastNonInteractiveSignInRequestId_g, signInActivity_lastSuccessfulSignInDateTime_t, signInActivity_lastSuccessfulSignInRequestId_g, customSecurityAttributes_GCCloudGuardrails_ExcludeFromMFA_b, customSecurityAttributes_Guardrails_Excludedmfa_b'
+        transformKql: 'source | extend id_g = toguid(id), userPrincipalName_s = tostring(userPrincipalName), displayName_s = tostring(displayName), mail_s = tostring(mail), createdDateTime_t = todatetime(createdDateTime), userType_s = tostring(userType), homeTenantId_g = toguid(homeTenantId), homeTenantResolved_b = tobool(homeTenantResolved), accountEnabled_b = tobool(accountEnabled), guardrailsExcludedMfa_b = tobool(guardrailsExcludedMfa), guardrailsExcludedAgentUser_b = tobool(guardrailsExcludedAgentUser), guardrailsExcludedBookingsMailbox_b = tobool(guardrailsExcludedBookingsMailbox), isMfaRegistered_b = tobool(isMfaRegistered), isMfaCapable_b = tobool(isMfaCapable), isSsprEnabled_b = tobool(isSsprEnabled), isSsprRegistered_b = tobool(isSsprRegistered), isSsprCapable_b = tobool(isSsprCapable), isPasswordlessCapable_b = tobool(isPasswordlessCapable), defaultMethod_s = tostring(defaultMethod), isSystemPreferredAuthenticationMethodEnabled_b = tobool(isSystemPreferredAuthenticationMethodEnabled), userPreferredMethodForSecondaryAuthentication_s = tostring(userPreferredMethodForSecondaryAuthentication), methodsRegistered_s = tostring(methodsRegistered), systemPreferredAuthenticationMethods_s = tostring(systemPreferredAuthenticationMethods), ReportTime_s = tostring(ReportTime), signInActivity_lastSignInDateTime_t = todatetime(signInActivity.lastSignInDateTime), signInActivity_lastSignInRequestId_g = toguid(signInActivity.lastSignInRequestId), signInActivity_lastNonInteractiveSignInDateTime_t = todatetime(signInActivity.lastNonInteractiveSignInDateTime), signInActivity_lastNonInteractiveSignInRequestId_g = toguid(signInActivity.lastNonInteractiveSignInRequestId), signInActivity_lastSuccessfulSignInDateTime_t = todatetime(signInActivity.lastSuccessfulSignInDateTime), signInActivity_lastSuccessfulSignInRequestId_g = toguid(signInActivity.lastSuccessfulSignInRequestId), customSecurityAttributes_GCCloudGuardrails_ExcludeFromMFA_b = tobool(customSecurityAttributes.GCCloudGuardrails.ExcludeFromMFA), customSecurityAttributes_Guardrails_Excludedmfa_b = tobool(customSecurityAttributes.Guardrails.Excludedmfa) | project TimeGenerated, id_g, userPrincipalName_s, displayName_s, mail_s, createdDateTime_t, userType_s, homeTenantId_g, homeTenantResolved_b, accountEnabled_b, guardrailsExcludedMfa_b, guardrailsExcludedAgentUser_b, guardrailsExcludedBookingsMailbox_b, isMfaRegistered_b, isMfaCapable_b, isSsprEnabled_b, isSsprRegistered_b, isSsprCapable_b, isPasswordlessCapable_b, defaultMethod_s, isSystemPreferredAuthenticationMethodEnabled_b, userPreferredMethodForSecondaryAuthentication_s, methodsRegistered_s, systemPreferredAuthenticationMethods_s, ReportTime_s, signInActivity_lastSignInDateTime_t, signInActivity_lastSignInRequestId_g, signInActivity_lastNonInteractiveSignInDateTime_t, signInActivity_lastNonInteractiveSignInRequestId_g, signInActivity_lastSuccessfulSignInDateTime_t, signInActivity_lastSuccessfulSignInRequestId_g, customSecurityAttributes_GCCloudGuardrails_ExcludeFromMFA_b, customSecurityAttributes_Guardrails_Excludedmfa_b'
         outputStream: 'Custom-GuardrailsUserRaw_CL'
       }
       {
@@ -636,6 +633,10 @@ resource dataCollectionRule 'Microsoft.Insights/dataCollectionRules@2024-03-11' 
             type: 'boolean'
           }
           {
+            name: 'guardrailsExcludedBookingsMailbox'
+            type: 'boolean'
+          }
+          {
             name: 'isMfaRegistered'
             type: 'boolean'
           }
@@ -737,10 +738,7 @@ resource dataCollectionRule 'Microsoft.Insights/dataCollectionRules@2024-03-11' 
 resource dataCollectionRule2 'Microsoft.Insights/dataCollectionRules@2024-03-11' = if (newDeployment || updateCoreResources) {
   name: dcrName2
   location: location
-  tags: {
-    releaseVersion: releaseVersion
-    releaseDate: releaseDate
-  }
+  tags: mandatoryTags
   kind: 'Direct'
   dependsOn: [
     tableGR2UsersWithoutGroups

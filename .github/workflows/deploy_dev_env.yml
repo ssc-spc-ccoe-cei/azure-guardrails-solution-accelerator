@@ -2,6 +2,11 @@ name: Deploy to Dev environment upon Release
 
 on:
   workflow_dispatch:
+    inputs:
+      upgrade:
+        description: 'Upgrade the existing deployment'
+        type: boolean
+        default: false
   workflow_run:
     workflows: [Azure CAC Release]
     types: 
@@ -121,12 +126,12 @@ jobs:
           DEVSUBSCRIPTION_ID: ${{ secrets.DEV_AZURE_SUBSCRIPTION_ID}}
 
       - name: Pre-Clean Dev environment
-        if: ${{ vars.DEV_UPGRADE_VAR != 'true'}}
         uses: ./.github/actions/pre-clean-guardrails-ci
         with:
           subscription-id: ${{ vars.DEVSUBSCRIPTION_ID }}
           suffix-environment-variable-name: CI_UNIQUENAME_SUFFIX_DEV
           unique-name-suffix: ${{ vars.UNIQUENAME_SUFFIX_DEV }}
+          update-deployment: ${{ case(github.event_name == 'workflow_dispatch', inputs.upgrade, vars.DEV_UPGRADE_VAR) }}
           key-vault-name: kvcac
           resource-group: guardrailscacdev
           storage-account-name: stcac
@@ -194,7 +199,7 @@ jobs:
 
             $configContent = @"
             {  
-              "keyVaultName": "kvcac",
+              "keyVaultName": "$($env:GSA_CI_KEY_VAULT_BASE)",
               "resourcegroup": "guardrailscacdev",
               "region": "CanadaCentral",
               "storageaccountName": "stcac",
@@ -249,7 +254,8 @@ jobs:
             $alternatePSModulesURL = $modulesStagingURI
             Write-Output "alternatePSModulesURL is '$alternatePSModulesURL'"
             
-            $optionalParams = @{}
+            # Use the checked-out commit for trusted tags; Blob staging has no release ref.
+            $optionalParams = @{ gitHubSourceRef = (git rev-parse HEAD).Trim() }
             if ($alternatePSModulesURL) {
                 $optionalParams['alternatePSModulesURL'] = $alternatePSModulesURL
             }
@@ -293,7 +299,7 @@ jobs:
           DEVTENANT_SPN_APPID: ${{ vars.DEVTENANT_SPN_APPID}}
           DEVLAW_SEC: ${{ vars.DEVLAW_SEC }}
           DEVLAW_HEALTH: ${{ vars.DEVLAW_HEALTH }}
-          DEV_UPGRADE_VAR: ${{ vars.DEV_UPGRADE_VAR}}
+          DEV_UPGRADE_VAR: ${{ case(github.event_name == 'workflow_dispatch', inputs.upgrade, vars.DEV_UPGRADE_VAR) }}
           ENABLE_MULTICLOUD_PROFILES: ${{ vars.DEV_ENABLE_MULTICLOUD_PROFILE }}
           DEV_CLOUDUSAGEPROFILES: ${{ vars.DEV_CLOUDUSAGEPROFILES}}
           DEVTENANT_ID: ${{ vars.DEVTENANT_ID }}
@@ -301,6 +307,6 @@ jobs:
       - name: Check AA Jobs Started
         uses: ./.github/actions/check-guardrails-aa-jobs
         with:
-          key-vault-prefix: kvcac
+          key-vault-prefix: ${{ env.GSA_CI_KEY_VAULT_BASE }}
           suffix-environment-variable-name: CI_UNIQUENAME_SUFFIX_DEV
           subscription-id: ${{ vars.DEVSUBSCRIPTION_ID }}
