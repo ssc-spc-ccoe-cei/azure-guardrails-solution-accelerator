@@ -28,25 +28,25 @@ function Test-CommonFilters {
     param(
         [PSCustomObject]$policy,
         [string] $FirstBreakGlassID,
-        [string] $SecondBreakGlassID
+        [string] $SecondBreakGlassID,
+        $uniqueGroupIdBG
 
     )
-
     
     # check for a conditional access policy which meets these requirements:
     # 1. state =  'enabled'
     # 2. includedUsers = 'All'
     # 3. applications.includedApplications = 'All'
     # 4. grantControls.builtInControls contains 'mfa' and 'passwordChange'
-    # 5. clientAppTypes contains 'all'
+    # 5. clientAppTypes contains 'all'  or all individual types selected: 'browser', 'mobileAppsAndDesktopClients', 'exchangeActiveSync', 'other'
     # 6. userRiskLevels = 'high'
     # 7. signInRiskLevels = @() or null
-    # 8. platforms = null
+    # 8. platforms = null or platforms contains 'all' (or all individual types selected: android, iOS, windows, macOS)
     # 9. locations = null
     # 10. devices = null
     # 11. clientApplications = null
     # 12. signInFrequency.frequencyInterval = 'everyTime'
-    # 13. signInFrequency.isEnabled = true
+    # 13. signInFrequency.isEnabled = true only if signIn is not block. If block → sessionControls must be empty/null
     # 14. signInFrequency.authenticationType = 'primaryAndSecondaryAuthentication'
     # 15. includeGroups = null or empty
     # 16. excludeApplications = null or empty
@@ -56,12 +56,42 @@ function Test-CommonFilters {
     # 20. excludeGuestsOrExternalUsers = null
     # 21. excludeUsers/excludeGroups
     $validPolicies =  $policy | Where-Object {
+        Write-Host "Evaluating policy: $($_.displayName)"
+        
+        $userRiskPasswordChange =
+            $_.conditions.userRiskLevels -contains 'high' -and
+            $_.grantControls.builtInControls -contains 'mfa' -and
+            $_.grantControls.builtInControls -contains 'passwordChange'
+
+        $userRiskBlock =
+            $_.conditions.userRiskLevels -contains 'high' -and
+            $_.grantControls.builtInControls -contains 'block'
+
+        $signInRiskBlock =
+            (
+                $_.conditions.signInRiskLevels -contains 'medium' -or
+                $_.conditions.signInRiskLevels -contains 'high'
+            ) -and
+            $_.grantControls.builtInControls -contains 'block'
+
+        $acceptedRiskConfiguration =
+            $userRiskPasswordChange -or
+            $userRiskBlock -or
+            $signInRiskBlock
+
+        # check for break glass account users and groups in excludeUsers and excludeGroups
+        $accepedBreakGlassAccConfiguration = 
+            ($_.conditions.users.excludeUsers -contains $FirstBreakGlassID -and
+            $_.conditions.users.excludeUsers -contains $SecondBreakGlassID) -or
+            ($_.conditions.users.excludeGroups | Where-Object { $_ -in $uniqueGroupIdBG })
+
         (
             $_.state -eq "enabled" -and
             $_.conditions.users.includeUsers -contains 'All' -and
             $_.conditions.users.excludeUsers.Count -le 2 -and
-            $_.conditions.users.excludeUsers -contains $FirstBreakGlassID -and
-            $_.conditions.users.excludeUsers -contains $SecondBreakGlassID -and
+            # $_.conditions.users.excludeUsers -contains $FirstBreakGlassID -and
+            # $_.conditions.users.excludeUsers -contains $SecondBreakGlassID -and
+            $accepedBreakGlassAccConfiguration -and
             ($_.conditions.applications.includeApplications -contains 'All' -or
             $_.conditions.applications.includeApplications -contains 'MicrosoftAdminPortals') -and
             (
@@ -71,13 +101,38 @@ function Test-CommonFilters {
                 ) -or
                 $_.grantControls.builtInControls -contains 'block'
             ) -and
-            $_.conditions.clientAppTypes -contains 'all' -and
-            $_.conditions.userRiskLevels -contains 'high' -and
-            $_.sessionControls.signInFrequency.frequencyInterval -contains 'everyTime' -and
-            $_.sessionControls.signInFrequency.authenticationType -contains 'primaryAndSecondaryAuthentication' -and
-            $_.sessionControls.signInFrequency.isEnabled -eq $true -and
-            (Test-IsNullOrEmptyArray $_.conditions.signInRiskLevels) -and
-            (Test-IsNullOrEmptyArray $_.conditions.platforms) -and
+            $acceptedRiskConfiguration -and
+            ($_.conditions.clientAppTypes -contains 'all'  -or 
+                ($_.conditions.clientAppTypes -contains 'browser' -and
+                    $_.conditions.clientAppTypes -contains 'mobileAppsAndDesktopClients' -and
+                    $_.conditions.clientAppTypes -contains 'exchangeActiveSync' -and
+                    $_.conditions.clientAppTypes -contains 'other')) -and
+            (
+                # IF block → sessionControls must be empty
+                (
+                    $_.grantControls.builtInControls -contains 'block' -and
+                    (Test-IsNullOrEmptyArray $_.sessionControls)
+                ) -or
+                # ELSE → sessionControls must exist and be configured
+                (
+                    -not ($_.grantControls.builtInControls -contains 'block') -and
+                    -not (Test-IsNullOrEmptyArray $_.sessionControls) -and
+                    $_.sessionControls.signInFrequency.frequencyInterval -contains 'everyTime' -and
+                    $_.sessionControls.signInFrequency.authenticationType -contains 'primaryAndSecondaryAuthentication' -and
+                    $_.sessionControls.signInFrequency.isEnabled -eq $true
+                )
+            ) -and
+            # # Remove SignInFrequency check for block policies
+            # $_.sessionControls.signInFrequency.frequencyInterval -contains 'everyTime' -and
+            # $_.sessionControls.signInFrequency.authenticationType -contains 'primaryAndSecondaryAuthentication' -and
+            # $_.sessionControls.signInFrequency.isEnabled -eq $true -and
+            ((Test-IsNullOrEmptyArray $_.conditions.platforms) -or
+                ($_.conditions.platforms.includePlatforms -contains 'all' -or
+                    ($_.conditions.platforms.includePlatforms -contains 'android' -and
+                    $_.conditions.platforms.includePlatforms -contains 'iOS' -and
+                    $_.conditions.platforms.includePlatforms -contains 'windows' -and
+                    $_.conditions.platforms.includePlatforms -contains 'macOS' -and
+                    $_.conditions.platforms.includePlatforms -contains 'linux'))) -and
             (Test-IsNullOrEmptyArray $_.conditions.locations) -and
             (Test-IsNullOrEmptyArray $_.conditions.devices) -and
             (Test-IsNullOrEmptyArray $_.conditions.clientApplications) -and
@@ -236,7 +291,7 @@ function Get-UserRiskBasedCAP {
     #   - OR Policy excludes BG users individually (excludeUsers) with no extra groups excluded
     # This provides flexibility for customers who exclude BG accounts by user ID rather than group
     
-    $validPolicies = @(Test-CommonFilters -policy $caps -FirstBreakGlassID $FirstBreakGlassID -SecondBreakGlassID $SecondBreakGlassID)
+    $validPolicies = @(Test-CommonFilters -policy $caps -FirstBreakGlassID $FirstBreakGlassID -SecondBreakGlassID $SecondBreakGlassID -uniqueGroupIdBG $uniqueGroupIdBG)
     Write-Host "Policies passing common filters: $($validPolicies.Count)"
     
     if ($validPolicies.Count -gt 0){

@@ -6,6 +6,10 @@ on:
         description: 'Tag version to deploy (e.g., v2.3.1)'
         required: true
         type: string
+      upgrade:
+        description: 'Upgrade the existing deployment'
+        type: boolean
+        default: false
 
 concurrency:
   group: Deploy-Azure-CAC-Test
@@ -47,7 +51,7 @@ jobs:
           ref: ${{ github.event.inputs.version_tag }}
 
       - name: Test Module Imports
-        shell: powershell
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $moduleFiles = Get-ChildItem -Path ./* -Recurse -Include *.psm1
@@ -124,7 +128,9 @@ jobs:
           subscription-id: ${{ vars.TESTSUBSCRIPTION_ID }}
           suffix-environment-variable-name: CI_UNIQUENAME_SUFFIX
           unique-name-suffix: ${{ vars.UNIQUENAME_SUFFIX }}
+          update-deployment: ${{ inputs.upgrade }}
           key-vault-name: gsapipe
+          key-vault-run-prefix: t
           resource-group: guardrailscac_test
           storage-account-name: gsapipe
           log-analytics-workspace-name: gsapipe
@@ -165,7 +171,16 @@ jobs:
               $LIGHTHOUSEPROVIDER_TENANTID = $env:LIGHTHOUSEPROVIDER_TENANTID
               $LIGHTHOUSEPROVIDER_PRINCIPALID = $env:LIGHTHOUSEPROVIDER_PRINCIPALID
               $LIGHTHOUSEPROVIDER_MGMTGRPID = $env:LIGHTHOUSEPROVIDER_MGMTGRPID
-              $UNIQUENAME_SUFFIX = $env:CI_UNIQUENAME_SUFFIX
+              if ($env:TEST_UPGRADE_VAR -eq "true") {
+              $UNIQUENAME_SUFFIX = $env:UNIQUENAME_SUFFIX
+              }
+              else {
+                $UNIQUENAME_SUFFIX = $env:CI_UNIQUENAME_SUFFIX
+              }
+              if ([string]::IsNullOrWhiteSpace($UNIQUENAME_SUFFIX)) {
+                throw "Unique name suffix is not set for this deployment."
+              }
+              "CI_UNIQUENAME_SUFFIX=$UNIQUENAME_SUFFIX" | Out-File -FilePath $env:GITHUB_ENV -Append
               $TESTTENANT_BGA1 = $env:TESTTENANT_BGA1
               $TESTTENANT_BGA2 = $env:TESTTENANT_BGA2
               $PBMMPOLICY_ID = $env:PBMMPOLICY_ID
@@ -176,14 +191,15 @@ jobs:
               $ENABLE_MULTICLOUD_PROFILES = $env:ENABLE_MULTICLOUD_PROFILES
               $TEST_CLOUDUSAGEPROFILES = $env:TEST_CLOUDUSAGEPROFILES
               $TESTTENANT_SPN_APPID = $env:TESTTENANT_SPN_APPID
+              $TEST_UPGRADE_VAR = $env:TEST_UPGRADE_VAR
               $TESTTENANT_ID = $env:TESTTENANT_ID
               $configContent = @"
               {
-                  "keyVaultName": "gsapipe",
+                  "keyVaultName": "$($env:GSA_CI_KEY_VAULT_BASE)",
                   "resourcegroup": "guardrailscac_test",
                   "region": "CanadaCentral",
                   "storageaccountName": "gsapipe",
-                  "logAnalyticsworkspaceName": "gsapipe",
+                  "logAnalyticsworkspaceName": "gsapipe-$($env:GSA_LAW_RUN_SUFFIX)",
                   "autoMationAccountName": "gsapipe",
                   "FirstBreakGlassAccountUPN": "$TESTTENANT_BGA1",
                   "SecondBreakGlassAccountUPN": "$TESTTENANT_BGA2",
@@ -204,7 +220,8 @@ jobs:
                   "uniqueNameSuffix": "$UNIQUENAME_SUFFIX",
                   "securityRetentionDays": "730",
                   "cloudUsageProfiles": "$TEST_CLOUDUSAGEPROFILES",
-                  "tenantId": "$TESTTENANT_ID"
+                  "tenantId": "$TESTTENANT_ID",
+                  "mfaGracePeriod": "30"
                 }
               "@
               Set-Content -Path $configFilePath -Value $configContent
@@ -241,7 +258,22 @@ jobs:
               try {
                   $ErrorActionPreference = 'Stop'
                   ipmo ./src/GuardrailsSolutionAcceleratorSetup
-                  Deploy-GuardrailsSolutionAccelerator -configFilePath $configFilePath -newComponents CoreComponents, CentralizedCustomerReportingSupport -Yes @optionalParams
+                  # Blob staging has no release ref, so installers with tag protection
+                  # need the checked-out commit. Check the imported command first:
+                  # older release installers do not accept this parameter.
+                  if ((Get-Command Deploy-GuardrailsSolutionAccelerator).Parameters.ContainsKey('gitHubSourceRef')) {
+                      $optionalParams['gitHubSourceRef'] = (git rev-parse HEAD).Trim()
+                  }
+                  if ($TEST_UPGRADE_VAR -eq "true"){
+                    Write-Output "Upgrade workflow flag is set to '$TEST_UPGRADE_VAR'"
+                    Write-Output "Upgrading the CaC solution"
+                    Deploy-GuardrailsSolutionAccelerator -configFilePath $configFilePath -update -Yes @optionalParams
+                  }
+                  else {
+                    Write-Output "Upgrade workflow flag is set to '$TEST_UPGRADE_VAR'"
+                    Write-Output "Deploying a new installation of the CaC solution"
+                    Deploy-GuardrailsSolutionAccelerator -configFilePath $configFilePath -newComponents CoreComponents, CentralizedCustomerReportingSupport -Yes @optionalParams
+                  }
               }
               catch {
                   throw "Failed test deploy of solution with error: $_"
@@ -268,12 +300,13 @@ jobs:
           TESTTENANT_SPN_APPID: ${{ vars.TESTTENANT_SPN_APPID}}
           TESTSEC_RESRC_ID: ${{ vars.TESTSEC_RESRC_ID }}
           TESTHEALTHLAW_RESRC_ID: ${{ vars.TESTHEALTHLAW_RESRC_ID }}
+          TEST_UPGRADE_VAR: ${{ inputs.upgrade }}
           ENABLE_MULTICLOUD_PROFILES: ${{ vars.TEST_ENABLE_MULTICLOUD_PROFILE }}
           TEST_CLOUDUSAGEPROFILES: ${{ vars.TEST_CLOUDUSAGEPROFILES}}
           TESTTENANT_ID: ${{ vars.TESTTENANT_ID }}
       - name: Check AA Jobs Started
         uses: ./.workflow-tools/.github/actions/check-guardrails-aa-jobs
         with:
-          key-vault-prefix: gsapipe
+          key-vault-prefix: ${{ env.GSA_CI_KEY_VAULT_BASE }}
           suffix-environment-variable-name: CI_UNIQUENAME_SUFFIX
           subscription-id: ${{ vars.TESTSUBSCRIPTION_ID }}

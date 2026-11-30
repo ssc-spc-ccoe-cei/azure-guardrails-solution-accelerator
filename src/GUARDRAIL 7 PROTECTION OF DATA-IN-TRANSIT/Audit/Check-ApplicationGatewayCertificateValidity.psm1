@@ -48,47 +48,62 @@ function Check-ApplicationGatewayCertificateValidity {
         throw "Error: Failed to run 'Select-Azsubscription' with error: $_"
     }
     try {
-        $StorageAccount = Get-Azstorageaccount -ResourceGroupName $ResourceGroupName -Name $StorageAccountName -ErrorAction Stop
+        # Use Entra/RBAC blob access because the Guardrails storage account no longer allows Shared Key auth.
+        $StorageContext = New-ConnectedStorageContext -storageaccountName $StorageAccountName
     }
     catch {
-        $ErrorList.Add("Could not find storage account '$storageAccountName' in resoruce group '$resourceGroupName' of `
-        subscription '$SubscriptionID   '; verify that the storage account exists and that you have permissions to it. Error: $_")
-        Write-Error "Could not find storage account '$storageAccountName' in resoruce group '$resourceGroupName' of `
-            subscription '$subscriptionId'; verify that the storage account exists and that you have permissions to it. Error: $_"
+        $storageErrorMessage = "Could not connect to storage account '$storageAccountName' in resource group '$resourceGroupName' of subscription '$SubscriptionID'; verify that the storage account exists and that you have permissions to it. Error: $_"
+        $ErrorList.Add($storageErrorMessage) | Out-Null
+
+        return [PSCustomObject]@{
+            ComplianceResults = $null
+            Errors            = $ErrorList
+        }
     }
 
     $baseFileNameFound = $false
     $blobFound = $false
 
-    # Get a list of filenames uploaded in the blob storage
-    $blobs = Get-AzStorageBlob -Container $ContainerName -Context $StorageAccount.Context
-    
-    $fileNamesList = @()
-    $blobs | ForEach-Object {
-        $fileNamesList += $_.Name
-    }
-    $matchingFiles = $fileNamesList | Where-Object { $_ -in $DocumentName_new }
-    if ( $matchingFiles.count -lt 1 ){
-        # check if any fileName matches without the extension
-        $baseFileNames = $fileNamesList | ForEach-Object { ($_.Split('.')[0]) }
+    try {
+        # Fail fast on blob RBAC issues so they are reported as storage access problems instead of missing files.
+        $blobs = Get-AzStorageBlob -Container $ContainerName -Context $StorageContext -ErrorAction Stop
         
-        $BaseFileNamesMatch = $baseFileNames | Where-Object { $_ -in $DocumentName  }
-        if ($BaseFileNamesMatch.Count -gt 0){
-            $baseFileNameFound = $true
+        $fileNamesList = @()
+        $blobs | ForEach-Object {
+            $fileNamesList += $_.Name
+        }
+        $matchingFiles = $fileNamesList | Where-Object { $_ -in $DocumentName_new }
+        if ( $matchingFiles.count -lt 1 ){
+            # check if any fileName matches without the extension
+            $baseFileNames = $fileNamesList | ForEach-Object { ($_.Split('.')[0]) }
+            
+            $BaseFileNamesMatch = $baseFileNames | Where-Object { $_ -in $DocumentName  }
+            if ($BaseFileNamesMatch.Count -gt 0){
+                $baseFileNameFound = $true
+            }
+        }
+        else {
+            # also covers the use case if more than 1 appropriate files are uploaded
+            
+            # check for procedure doc in blob storage account
+            $blobs = Get-AzStorageBlob -Container $ContainerName -Context $StorageContext -Blob $DocumentName_new -ErrorAction Stop
+
+            If ($blobs) {
+                $blobFound = $true
+                # Read the content of the blob and save CA names into array
+                $blobContent = Get-AzStorageBlobContent -Container $ContainerName -Blob $DocumentName_new -Context $StorageContext -Force -ErrorAction Stop
+                $ApprovedCAList = Get-Content $blobContent.Name | Where-Object { $_ -match '\S' } | ForEach-Object { $_.Trim() }
+
+            }
         }
     }
-    else {
-        # also covers the use case if more than 1 appropriate files are uploaded
-        
-        # check for procedure doc in blob storage account
-        $blobs = Get-AzStorageBlob -Container $ContainerName -Context $StorageAccount.Context -Blob $DocumentName_new
+    catch {
+        $storageErrorMessage = "Could not read from storage account '$storageAccountName' container '$ContainerName' in resource group '$resourceGroupName' of subscription '$SubscriptionID'; verify that blob data access is available. Error: $_"
+        $ErrorList.Add($storageErrorMessage) | Out-Null
 
-        If ($blobs) {
-            $blobFound = $true
-            # Read the content of the blob and save CA names into array
-            $blobContent = Get-AzStorageBlobContent -Container $ContainerName -Blob $DocumentName_new -Context $StorageAccount.Context -Force
-            $ApprovedCAList = Get-Content $blobContent.Name | Where-Object { $_ -match '\S' } | ForEach-Object { $_.Trim() }
-
+        return [PSCustomObject]@{
+            ComplianceResults = $null
+            Errors            = $ErrorList
         }
     }
     
@@ -171,7 +186,24 @@ function Check-ApplicationGatewayCertificateValidity {
     # ----------------------
 
     # Get all subscriptions in tenant scope
-    $subscriptions = Get-AzSubscription
+    # $subscriptions = Get-AzSubscription
+    $allSubscriptions = Get-AzSubscription
+    $subscriptions = $allSubscriptions | Where-Object { $_.State -eq 'Enabled' }
+    $skippedSubscriptions = $allSubscriptions | Where-Object { $_.State -ne 'Enabled' }
+
+    foreach ($skippedSubscription in $skippedSubscriptions) {
+        $notEvaluatedResult = [PSCustomObject]@{
+            SubscriptionName    = $skippedSubscription.Name
+            ComplianceStatus    = false
+            Comments            = ""
+            ItemName            = $ItemName
+            ControlName         = $ControlName
+            ReportTime          = $ReportTime
+            itsgcode            = $itsgcode
+        }
+        $notEvaluatedResult = Set-SubscriptionNotEvaluatedStatus -Result $notEvaluatedResult -SubscriptionName $skippedSubscription.Name -msgTable $msgTable
+        $PsObject.Add($notEvaluatedResult) | Out-Null
+    }
 
     foreach ($subscription in $subscriptions) {
 
@@ -223,9 +255,11 @@ function Check-ApplicationGatewayCertificateValidity {
                         # Certificate is stored in Key Vault - need to retrieve and validate it
                         # Parse the Key Vault URL: https://testappgateway.vault.azure.net/secrets/myapp
                         $keyVaultUrlParts = $keyVaultSecretId -split '/'
-                        $keyVaultName = $keyVaultUrlParts[2] -replace '\.vault\.azure\.net', ''
-                        $secretName = $keyVaultUrlParts[-1]
-                        
+                        # Strip .vault.azure.net and any explicit port (e.g. :443) from the hostname
+                        $keyVaultName = $keyVaultUrlParts[2] -replace '\.vault\.azure\.net(:\d+)?$', ''
+                        # Use last non-empty segment to handle URLs with a trailing slash
+                        $secretName = ($keyVaultUrlParts | Where-Object { $_ -ne '' } | Select-Object -Last 1)
+                                                
                         # Validate that we have the required values
                         if ([string]::IsNullOrEmpty($keyVaultName) -or [string]::IsNullOrEmpty($secretName)) {
                             Write-Warning "Failed to parse Key Vault URL properly"
@@ -245,7 +279,7 @@ function Check-ApplicationGatewayCertificateValidity {
                             continue
                         }
                         try {
-                            $keyVaultCert = Get-AzKeyVaultSecret -VaultName $keyVaultName -Name $secretName -ErrorAction Stop
+                            $keyVaultCert = $kvAccessResult.Secret
                             
                             if ($keyVaultCert.SecretValue) {
                                 # Convert SecureString to plain text first, then to certificate
@@ -257,7 +291,9 @@ function Check-ApplicationGatewayCertificateValidity {
                                     $certBytes = [System.Convert]::FromBase64String($plainTextSecret)
                                     $certCollection = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
                                     $certCollection.Import($certBytes)
-                                    $x509cert = $certCollection[0]
+
+                                    $x509cert = Get-LeafCertificate -CertificateCollection $certCollection
+
                                     Write-Verbose "Successfully imported certificate from Key Vault"
                                 }
                                 catch [System.FormatException] {                                    
@@ -272,17 +308,12 @@ function Check-ApplicationGatewayCertificateValidity {
                                     $isSubCompliant = $false
                                 }
                                 
-                                # Check if certificate is from an approved CA
-                                $isApprovedCA = $false
-                                foreach ($approvedCA in $ApprovedCAList) {
-                                    if ($x509cert.Issuer -like "*$approvedCA*" -or $approvedCA -like "*$($x509cert.Issuer)*") {
-                                        $isApprovedCA = $true
-                                        break
-                                    }
-                                }
-                                
-                                if (-not $isApprovedCA) {
-                                    $subComments += " " + $msgTable.unapprovedCAFound -f $listener.Name, $appGateway.Name, $x509cert.Issuer
+                                # Check if certificate chains up to an approved CA
+                                $caResult = Test-CertificateAuthorityApproved -Certificate $x509cert -CertificateCollection $certCollection -ApprovedCAList $ApprovedCAList
+
+                                if (-not $caResult.IsApproved) {
+                                    $issuerDetail = "$($x509cert.Issuer) [$($caResult.ChainPath)]"
+                                    $subComments += " " + $msgTable.unapprovedCAFound -f $listener.Name, $appGateway.Name, $issuerDetail
                                     $isSubCompliant = $false
                                 }
                             }
@@ -307,24 +338,20 @@ function Check-ApplicationGatewayCertificateValidity {
                             $certBytes = [System.Convert]::FromBase64String($cert.PublicCertData)
                             $certCollection = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
                             $certCollection.Import($certBytes)
-                            $x509cert = $certCollection[0]
-                        
+
+                            $x509cert = Get-LeafCertificate -CertificateCollection $certCollection
+
                             if ($x509cert.NotAfter -le (Get-Date)) {
                                 $subComments += " " +$msgTable.expiredCertificateFound -f $listener.Name, $appGateway.Name
                                 $isSubCompliant = $false
                             }
 
-                            # Check if certificate is from an approved CA
-                            $isApprovedCA = $false
-                            foreach ($approvedCA in $ApprovedCAList) {
-                                if ($x509cert.Issuer -like "*$approvedCA*" -or $approvedCA -like "*$($x509cert.Issuer)*") {
-                                    $isApprovedCA = $true
-                                    break
-                                }
-                            }
+                            # Check if certificate chains up to an approved CA
+                            $caResult = Test-CertificateAuthorityApproved -Certificate $x509cert -CertificateCollection $certCollection -ApprovedCAList $ApprovedCAList
 
-                            if (-not $isApprovedCA) {
-                                $subComments += " " + $msgTable.unapprovedCAFound -f $listener.Name, $appGateway.Name, $x509cert.Issuer
+                            if (-not $caResult.IsApproved) {
+                                $issuerDetail = "$($x509cert.Issuer) [$($caResult.ChainPath)]"
+                                $subComments += " " + $msgTable.unapprovedCAFound -f $listener.Name, $appGateway.Name, $issuerDetail
                                 $isSubCompliant = $false
                             }
                         }
@@ -350,15 +377,59 @@ function Check-ApplicationGatewayCertificateValidity {
                     $allWellKnownCA = $true
                     foreach ($backendSetting in $httpsBackendSettings) {
                         if ($backendSetting.TrustedRootCertificates.Count -gt 0) {
-                            $subComments += " " + $msgTable.manualTrustedRootCertsFound -f $appGateway.Name, $backendSetting.Name
+                            # Manual trusted root certs are present — this backend setting is not using
+                            # a built-in well-known CA, so clear the gateway-level flag regardless of
+                            # whether the roots turn out to be approved or not.
                             $allWellKnownCA = $false
+
+                            # Separately, check every root cert against the ApprovedCAList.
+                            # Department-approved CAs (e.g. internal government PKI roots) must be
+                            # configured as manual trusted roots because Azure does not include them
+                            # in its built-in trust store.
+                            $allRootCertsApproved = $true
+                            foreach ($trustedRootCertRef in $backendSetting.TrustedRootCertificates) {
+                                $rootCertName = $trustedRootCertRef.Id.Split('/')[-1]
+                                $rootCertObj  = $appGateway.TrustedRootCertificates | Where-Object { $_.Name -eq $rootCertName }
+
+                                if ($rootCertObj -and $rootCertObj.Data) {
+                                    try {
+                                        $rootCertBytes = [System.Convert]::FromBase64String($rootCertObj.Data)
+                                        $rootX509      = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 -ArgumentList @(,$rootCertBytes)
+
+                                        $isApprovedRootCA = $false
+                                        foreach ($approvedCA in $ApprovedCAList) {
+                                            if ($rootX509.Subject -like "*$approvedCA*" -or $approvedCA -like "*$($rootX509.Subject)*") {
+                                                $isApprovedRootCA = $true
+                                                break
+                                            }
+                                        }
+
+                                        if (-not $isApprovedRootCA) {
+                                            $allRootCertsApproved = $false
+                                            $subComments += " " + $msgTable.manualTrustedRootCertsFound -f $appGateway.Name, $backendSetting.Name
+                                        }
+                                    }
+                                    catch {
+                                        $allRootCertsApproved = $false
+                                        $subComments += " " + $msgTable.unableToProcessCertData -f $backendSetting.Name, $appGateway.Name, $_.Exception.Message
+                                    }
+                                } else {
+                                    $allRootCertsApproved = $false
+                                    $subComments += " " + $msgTable.manualTrustedRootCertsFound -f $appGateway.Name, $backendSetting.Name
+                                }
+                            }
+
+                            # $allRootCertsApproved drives compliance directly — independent of $allWellKnownCA
+                            if ($allRootCertsApproved) {
+                                $subComments += " " + $msgTable.approvedTrustedRootCertsFound -f $appGateway.Name, $backendSetting.Name
+                            } else {
+                                $isSubCompliant = $false
+                            }
                         }
                     }
 
                     if ($allWellKnownCA) {
                         $subComments += " " + $msgTable.allBackendSettingsUseWellKnownCA -f $appGateway.Name
-                    } else {
-                        $isSubCompliant = $false
                     }
                 }
             }
@@ -421,12 +492,141 @@ function Test-KeyVaultAccess {
         [Parameter(Mandatory=$true)]
         [string]$SecretName
     )
-    $result = @{ Success = $false; Error = $null }
+    $result = @{ Success = $false; Error = $null; Secret = $null}
     try {
         $secret = Get-AzKeyVaultSecret -VaultName $KeyVaultName -Name $SecretName -ErrorAction Stop
         $result.Success = $true
+        $result.Secret = $secret
     } catch {
         $result.Error = $_.Exception.Message
     }
     return $result
+}
+function Get-LeafCertificate {
+    <#
+    .SYNOPSIS
+        Returns the end-entity (leaf) certificate from an imported certificate collection.
+    .DESCRIPTION
+        A PFX or PKCS#7 payload uploaded to an Application Gateway can hold the leaf certificate
+        plus one or more CA certificates, in any order, so the collection cannot be indexed blindly.
+        The leaf is the certificate whose Subject is not the Issuer of any other certificate in
+        the collection.
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        [System.Security.Cryptography.X509Certificates.X509Certificate2[]] $CertificateCollection
+    )
+
+    $leaf = $CertificateCollection | Where-Object {
+        $subject    = $_.Subject
+        $thumbprint = $_.Thumbprint
+        -not ($CertificateCollection | Where-Object { $_.Issuer -eq $subject -and $_.Thumbprint -ne $thumbprint })
+    } | Select-Object -First 1
+
+    if (-not $leaf) {
+        Write-Verbose "Could not identify the leaf certificate in the collection; falling back to the first certificate."
+        $leaf = $CertificateCollection[0]
+    }
+
+    return $leaf
+}
+
+function Test-CertificateAuthorityApproved {
+    <#
+    .SYNOPSIS
+        Determines whether a certificate chains up to a Certificate Authority on the approved CA list.
+    .DESCRIPTION
+        The approved CA list names trust anchors (for example 'ISRG Root X1'), but publicly trusted
+        certificates are nearly always signed by an intermediate CA (for example Let's Encrypt 'R10').
+        Comparing only the leaf certificate's immediate issuer therefore reports legitimate
+        certificates as unapproved, so every CA in the certificate's trust chain is considered.
+
+        Authorities are gathered from three sources so that a match is still possible when the
+        chain cannot be completed: the leaf's immediate issuer, the certificates bundled alongside
+        the leaf, and the chain built by the platform. The Issuer of the top-most bundled CA
+        certificate names the root even when the root certificate itself was not uploaded.
+    .OUTPUTS
+        PSCustomObject with IsApproved, MatchedCA and ChainPath properties.
+    #>
+    param (
+        [Parameter(Mandatory = $true)]
+        [System.Security.Cryptography.X509Certificates.X509Certificate2] $Certificate,
+        [System.Security.Cryptography.X509Certificates.X509Certificate2[]] $CertificateCollection,
+        [string[]] $ApprovedCAList
+    )
+
+    $authorities = [System.Collections.Generic.List[string]]::new()
+    $chainPath   = [System.Collections.Generic.List[string]]::new()
+
+    $authorities.Add($Certificate.Issuer)
+
+    if ($CertificateCollection) {
+        foreach ($bundledCert in $CertificateCollection) {
+            if ($bundledCert.Thumbprint -ne $Certificate.Thumbprint) {
+                $authorities.Add($bundledCert.Subject)
+            }
+            $authorities.Add($bundledCert.Issuer)
+        }
+    }
+
+    $chain = $null
+    try {
+        $chain = [System.Security.Cryptography.X509Certificates.X509Chain]::new()
+        # Revocation endpoints are not reliably reachable from the Automation sandbox, and an
+        # expired or untrusted chain must still be walked so its CAs can be compared to the list.
+        $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        $chain.ChainPolicy.VerificationFlags = [System.Security.Cryptography.X509Certificates.X509VerificationFlags]::AllowUnknownCertificateAuthority
+        # Bound the AIA lookup used to locate a missing issuer.
+        $chain.ChainPolicy.UrlRetrievalTimeout = [TimeSpan]::FromSeconds(15)
+
+        if ($CertificateCollection) {
+            foreach ($bundledCert in $CertificateCollection) {
+                if ($bundledCert.Thumbprint -ne $Certificate.Thumbprint) {
+                    $null = $chain.ChainPolicy.ExtraStore.Add($bundledCert)
+                }
+            }
+        }
+
+        $null = $chain.Build($Certificate)
+
+        foreach ($element in $chain.ChainElements) {
+            $chainPath.Add($element.Certificate.Subject)
+            $authorities.Add($element.Certificate.Subject)
+            $authorities.Add($element.Certificate.Issuer)
+        }
+    }
+    catch {
+        Write-Verbose "Unable to build the trust chain for '$($Certificate.Subject)': $($_.Exception.Message)"
+    }
+    finally {
+        if ($chain) { $chain.Dispose() }
+    }
+
+    if ($chainPath.Count -eq 0) {
+        $chainPath.Add($Certificate.Subject)
+    }
+
+    # An empty entry on either side of the comparison turns the wildcard match into "*", which
+    # would approve every certificate.
+    $candidateAuthorities = $authorities | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+
+    $matchedCA = $null
+    foreach ($approvedCA in $ApprovedCAList) {
+        if ([string]::IsNullOrWhiteSpace($approvedCA)) { continue }
+
+        foreach ($authority in $candidateAuthorities) {
+            if ($authority -like "*$approvedCA*" -or $approvedCA -like "*$authority*") {
+                $matchedCA = $approvedCA
+                break
+            }
+        }
+
+        if ($matchedCA) { break }
+    }
+
+    return [PSCustomObject]@{
+        IsApproved = [bool]$matchedCA
+        MatchedCA  = $matchedCA
+        ChainPath  = ($chainPath -join ' > ')
+    }
 }

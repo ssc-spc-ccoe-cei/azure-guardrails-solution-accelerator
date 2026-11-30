@@ -29,17 +29,58 @@ function Check-CloudAccountsMFA {
         Write-Warning "Error: Failed to call Microsoft Graph REST API at URL '$CABaseAPIUrl'; returned error message: $_"
     }
     
+    function Test-RequiresMfaOrAuthenticationStrength {
+        param (
+            [Parameter(Mandatory=$false)]
+            [psobject] $Policy
+        )
+
+        if (-not $Policy -or -not $Policy.grantControls) {
+            return $false
+        }
+
+        $hasMfaBuiltInControl = @($Policy.grantControls.builtInControls) -contains 'mfa'
+        if ($hasMfaBuiltInControl) {
+            return $true
+        }
+
+        if ($Policy.grantControls.PSObject.Properties.Match('authenticationStrength').Count -eq 0) {
+            return $false
+        }
+
+        $authenticationStrength = $Policy.grantControls.authenticationStrength
+        if ($null -eq $authenticationStrength) {
+            return $false
+        }
+
+        if ($authenticationStrength -is [string]) {
+            return -not [string]::IsNullOrWhiteSpace($authenticationStrength)
+        }
+
+        if ($authenticationStrength.PSObject.Properties.Match('id').Count -gt 0 -and
+            -not [string]::IsNullOrWhiteSpace([string]$authenticationStrength.id)) {
+            return $true
+        }
+
+        if ($authenticationStrength.PSObject.Properties.Match('displayName').Count -gt 0 -and
+            -not [string]::IsNullOrWhiteSpace([string]$authenticationStrength.displayName)) {
+            return $true
+        }
+
+        return $false
+    }
+
     # check for a conditional access policy which meets these requirements:
     # 1. state =  'enabled'
     # 2. includedUsers = 'All'
     # 3. includedApplications = 'All'
-    # 4. grantControls.builtInControls contains 'mfa'
+    # 4. grantControls.builtInControls contains 'mfa' OR grantControls.authenticationStrength is configured
     # 5. clientAppTypes contains 'all' (or all individual types selected: browser, mobileAppsAndDesktopClients, exchangeActiveSync, other)
     # 6. userRiskLevels = @()
     # 7. signInRiskLevels = @()
-    # 8. platforms = null
+    # 8. platforms = null or platforms contains 'all' (or all individual types selected: android, iOS, windows, macOS)
     # 9. locations = null
-    # 10. devices = null
+    # 10. devices = null 
     # 11. clientApplications = null
 
     $validPolicies = $caps | Where-Object {
@@ -47,7 +88,7 @@ function Check-CloudAccountsMFA {
         $_.conditions.users.includeUsers -contains 'All' -and
         ($_.conditions.applications.includeApplications -contains 'All' -or
          $_.conditions.applications.includeApplications -contains 'MicrosoftAdminPortals') -and
-        $_.grantControls.builtInControls -contains 'mfa' -and
+        (Test-RequiresMfaOrAuthenticationStrength -Policy $_) -and
         ($_.conditions.clientAppTypes -contains 'all' -or
          ($_.conditions.clientAppTypes -contains 'browser' -and
           $_.conditions.clientAppTypes -contains 'mobileAppsAndDesktopClients' -and
@@ -55,7 +96,13 @@ function Check-CloudAccountsMFA {
           $_.conditions.clientAppTypes -contains 'other')) -and
         [string]::IsNullOrEmpty($_.conditions.userRiskLevels) -and
         [string]::IsNullOrEmpty($_.conditions.signInRiskLevels) -and
-        [string]::IsNullOrEmpty($_.conditions.platforms) -and
+        ([string]::IsNullOrEmpty($_.conditions.platforms) -or
+         ($_.conditions.platforms.includePlatforms -contains 'all' -or
+          ($_.conditions.platforms.includePlatforms -contains 'android' -and
+           $_.conditions.platforms.includePlatforms -contains 'iOS' -and
+           $_.conditions.platforms.includePlatforms -contains 'windows' -and
+           $_.conditions.platforms.includePlatforms -contains 'macOS' -and
+           $_.conditions.platforms.includePlatforms -contains 'linux'))) -and
         [string]::IsNullOrEmpty($_.conditions.locations) -and
         [string]::IsNullOrEmpty($_.conditions.devices)  -and
         [string]::IsNullOrEmpty($_.conditions.clientApplications) 

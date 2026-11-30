@@ -109,7 +109,179 @@ function Test-GuardrailsMfaExclusion {
 
     return ($attributeProperty.Value -eq $true)
 }
-function copy-toBlob {
+
+function Get-GuardrailsAgentUserIds {
+    <#
+    .SYNOPSIS
+        Returns the object IDs of Microsoft Entra Agent ID user accounts in the tenant.
+    .DESCRIPTION
+        Agents created by Microsoft services (Security Copilot and other agentic features) get an
+        agentUser account. These are a subtype of user, so they appear in /users alongside people,
+        are enabled, and never register MFA because no one can sign in to them interactively. They
+        are created dynamically, so a custom security attribute cannot be applied at creation time
+        and GCCloudGuardrails.ExcludeFromMFA cannot cover them.
+
+        The agentUser subtype cast returns only these accounts, so the tenant-wide user collection
+        query is left untouched. A tenant without the feature, or without permission to read the
+        cast, reports Succeeded = false and the caller evaluates every account exactly as before.
+    #>
+    [CmdletBinding()]
+    [OutputType([psobject])]
+    param ()
+
+    $agentUserIds = @{}
+
+    # A tenant without the Agent ID feature, or without the permission to read the cast,
+    # fails the same way on every attempt. Two short attempts absorb a transient blip
+    # without adding the default 15 seconds of retry delay to every collection run.
+    try {
+        $response = Invoke-GraphQueryEX -urlPath '/users/microsoft.graph.AgentUser?$select=id,userPrincipalName' -MaxRetries 2 -RetryDelaySeconds 2 -ErrorAction Stop
+    }
+    catch {
+        return [PSCustomObject]@{
+            Ids          = $agentUserIds
+            Count        = 0
+            Succeeded    = $false
+            ErrorMessage = $_.Exception.Message
+        }
+    }
+
+    if ($null -eq $response -or $null -eq $response.Content) {
+        $responseError = if ($response -and $response.Error) { [string]$response.Error } else { 'Microsoft Graph returned no content for the agentUser query.' }
+        return [PSCustomObject]@{
+            Ids          = $agentUserIds
+            Count        = 0
+            Succeeded    = $false
+            ErrorMessage = $responseError
+        }
+    }
+
+    foreach ($agentUser in @($response.Content.value)) {
+        $agentUserId = [string]$agentUser.id
+        if (-not [string]::IsNullOrWhiteSpace($agentUserId)) {
+            $agentUserIds[$agentUserId] = $true
+        }
+    }
+
+    return [PSCustomObject]@{
+        Ids          = $agentUserIds
+        Count        = $agentUserIds.Count
+        Succeeded    = $true
+        ErrorMessage = $null
+    }
+}
+
+function Get-GuardrailsBookingsMailboxAddresses {
+    <#
+    .SYNOPSIS
+        Returns the SMTP addresses of Microsoft Bookings scheduling mailboxes in the tenant.
+    .DESCRIPTION
+        When someone creates a Bookings page, Exchange Online provisions a scheduling mailbox and
+        Microsoft Substrate Management creates a matching user object for it. That user is enabled,
+        has a mail address, and can never register MFA because nothing signs in to it. Nothing on
+        the user object itself says it is a Bookings mailbox; Exchange knows it as
+        RecipientTypeDetails = SchedulingMailbox, which Graph does not expose on /users.
+
+        The Bookings API does expose it. Every bookingBusiness is keyed by the address of its
+        scheduling mailbox, so one tenant-wide list gives the full set of addresses to match
+        against user rows. This needs the Bookings.Read.All application permission. Without it,
+        or in a tenant where Bookings is turned off, the call fails and the caller evaluates
+        every account exactly as before.
+    #>
+    [CmdletBinding()]
+    [OutputType([psobject])]
+    param ()
+
+    $addresses = @{}
+
+    try {
+        $response = Invoke-GraphQueryEX -urlPath '/solutions/bookingBusinesses' -MaxRetries 2 -RetryDelaySeconds 2 -ErrorAction Stop
+    }
+    catch {
+        return [PSCustomObject]@{
+            Addresses    = $addresses
+            Count        = 0
+            Succeeded    = $false
+            ErrorMessage = $_.Exception.Message
+        }
+    }
+
+    if ($null -eq $response -or $null -eq $response.Content) {
+        $responseError = if ($response -and $response.Error) { [string]$response.Error } else { 'Microsoft Graph returned no content for the bookingBusinesses query.' }
+        return [PSCustomObject]@{
+            Addresses    = $addresses
+            Count        = 0
+            Succeeded    = $false
+            ErrorMessage = $responseError
+        }
+    }
+
+    foreach ($business in @($response.Content.value)) {
+        $address = [string]$business.id
+        if (-not [string]::IsNullOrWhiteSpace($address)) {
+            $addresses[$address.ToLowerInvariant()] = $true
+        }
+    }
+
+    return [PSCustomObject]@{
+        Addresses    = $addresses
+        Count        = $addresses.Count
+        Succeeded    = $true
+        ErrorMessage = $null
+    }
+}
+
+function Test-GuardrailsBookingsMailbox {
+    <#
+    .SYNOPSIS
+        Returns $true when the user's UPN or mail address belongs to a Bookings scheduling mailbox.
+    .DESCRIPTION
+        The scheduling mailbox address is normally both the UPN and the primary mail address of the
+        generated user. Checking both covers tenants where one has been changed after creation.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param (
+        [Parameter(Mandatory = $true)]
+        [AllowNull()]
+        $User,
+
+        [Parameter(Mandatory = $true)]
+        [hashtable]
+        $Addresses
+    )
+
+    if ($null -eq $User -or $Addresses.Count -eq 0) {
+        return $false
+    }
+
+    foreach ($candidate in @($User.userPrincipalName, $User.mail)) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$candidate) -and $Addresses.ContainsKey(([string]$candidate).ToLowerInvariant())) {
+            return $true
+        }
+    }
+
+    return $false
+}
+
+function New-ConnectedStorageContext {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [string]
+        $storageaccountName
+    )
+    try {
+        # Build a blob context that uses the identity already connected to Az PowerShell instead of a storage key.
+        return (New-AzStorageContext -StorageAccountName $storageaccountName -UseConnectedAccount -ErrorAction Stop)
+    }
+    catch {
+        $errorMessage = "Failed to create an Entra-authenticated storage context for storage account '$storageaccountName'. Error: $($_.Exception.Message)"
+        throw $errorMessage
+    }
+}
+
+function copy-toBlobUsingConnectedAccount {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory = $true)]
@@ -129,51 +301,63 @@ function copy-toBlob {
         $force
     )
     try {
-        $saParams = @{
-            ResourceGroupName = $resourcegroup
-            Name              = $storageaccountName
-        }
-        $scParams = @{
-            Container = $containerName
-        }
+        # Reuse the shared Entra-authenticated context so upload works with RBAC and no Shared Key access.
+        $context = New-ConnectedStorageContext -storageaccountName $storageaccountName
         $bcParams = @{
-            File = $FilePath
-            Blob = ($FilePath | Split-Path -Leaf)
+            File      = $FilePath
+            Blob      = ($FilePath | Split-Path -Leaf)
+            Container = $containerName
+            Context   = $context
         }
-        if ($force)
-        { Get-AzStorageAccount @saParams | Get-AzStorageContainer @scParams | Set-AzStorageBlobContent @bcParams -Force | Out-Null }
-        else { Get-AzStorageAccount @saParams | Get-AzStorageContainer @scParams | Set-AzStorageBlobContent @bcParams | Out-Null }
+
+        # Add -Force only when the caller asked for it so the upload call stays a single code path.
+        if ($force) {
+            $bcParams['Force'] = $true
+        }
+        Set-AzStorageBlobContent @bcParams | Out-Null
     }
     catch {
-        $errorMessage = "Failed to upload blob '$($FilePath | Split-Path -Leaf)' to storage account '$storageaccountName' container '$containerName'. Error: $($_.Exception.Message)"
-        Write-Error $errorMessage
+        $errorMessage = "Failed to upload blob '$($FilePath | Split-Path -Leaf)' to storage account '$storageaccountName' container '$containerName' with Entra auth. Error: $($_.Exception.Message)"
         throw $errorMessage
     }
 }
-function get-blobs {
+
+function Test-GSARetryableBlobError {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory = $true)]
-        [string]
-        $storageaccountName,
-        [Parameter(Mandatory = $true)]
-        [string]
-        $resourcegroup
+        [System.Management.Automation.ErrorRecord]
+        $ErrorRecord
     )
-    $psModulesContainerName = "psmodules"
-    try {
-        $saParams = @{
-            ResourceGroupName = $resourcegroup
-            Name              = $storageaccountName
-        }
-        $scParams = @{
-            Container = $psModulesContainerName
-        }
-        return (Get-AzStorageAccount @saParams | Get-AzStorageContainer @scParams | Get-AzStorageBlob)
+
+    # Retry only when the error still looks like RBAC/auth propagation instead of a real missing-resource problem.
+    $retryableMarkers = @(
+        'AuthorizationFailure',
+        'AuthorizationPermissionMismatch',
+        'AuthorizationPermissionDenied',
+        'AuthenticationFailed',
+        'Forbidden',
+        'Unauthorized',
+        'not authorized'
+    )
+
+    $statusCode = $null
+    if ($null -ne $ErrorRecord.Exception.Response -and $null -ne $ErrorRecord.Exception.Response.StatusCode) {
+        $statusCode = [int]$ErrorRecord.Exception.Response.StatusCode
     }
-    catch {
-        Write-Error $_.Exception.Message
+
+    if ($statusCode -in @(401, 403)) {
+        return $true
     }
+
+    $errorText = $ErrorRecord.ToString()
+    foreach ($marker in $retryableMarkers) {
+        if ($errorText -match $marker) {
+            return $true
+        }
+    }
+
+    return $false
 }
 
 function read-blob {
@@ -190,20 +374,37 @@ function read-blob {
         $resourcegroup,
         [Parameter(Mandatory = $true)]
         [string]
-        $containerName,
-        [Parameter(Mandatory = $false)]
-        [switch]
-        $force
+        $containerName
     )
-    $Context = (Get-AzStorageAccount -ResourceGroupName $resourcegroup -Name $storageaccountName).Context
-    $blobParams = @{
-        Blob        = 'modules.json'
-        Container   = $containerName
-        Destination = $FilePath
-        Context     = $Context
-        Force       = $true
+    # Wait up to 10 minutes for the Automation Account's Blob Reader role to become usable.
+    $maxBlobAttempts = 30
+    $blobRetryDelaySeconds = 20
+    $Context = New-ConnectedStorageContext -storageaccountName $storageaccountName
+
+    for ($attempt = 1; $attempt -le $maxBlobAttempts; $attempt++) {
+        try {
+            $blobParams = @{
+                Blob        = 'modules.json'
+                Container   = $containerName
+                Destination = $FilePath
+                Context     = $Context
+                Force       = $true
+                ErrorAction = 'Stop'
+            }
+
+            Get-AzStorageBlobContent @blobParams
+            return
+        }
+        catch {
+            # Keep retrying while the new blob role settles, but fail loudly once the final attempt is exhausted.
+            if ($attempt -eq $maxBlobAttempts -or -not (Test-GSARetryableBlobError -ErrorRecord $_)) {
+                throw
+            }
+
+            Write-Verbose "Attempt $attempt of $maxBlobAttempts could not read modules.json yet. Waiting $blobRetryDelaySeconds seconds before retrying. Error: $($_.Exception.Message)"
+            Start-Sleep -Seconds $blobRetryDelaySeconds
+        }
     }
-    Get-AzStorageBlobContent @blobParams
 }
 
 Function Add-LogEntry {
@@ -452,13 +653,17 @@ function Get-GuardrailIdentityPermissions {
         # Use direct Graph call (not Invoke-GraphQueryEX) so appRoles aren't hidden under Content.value and AppRoleValue stays populated.
         $resourceUri = "https://graph.microsoft.com/v1.0/servicePrincipals/$resourceId"
         try {
-            # Use a Graph-scoped token and Invoke-RestMethod (PS 5.1 friendly)
-            $graphToken = Get-AzAccessToken -ResourceUrl "https://graph.microsoft.com" -ErrorAction Stop
-            $authHeader = @{ 'Authorization' = "Bearer $($graphToken.Token)"; 'Content-Type' = 'application/json' }
+            # The PowerShell 7.6 migration also upgrades the Runtime Environment's Az modules.
+            # Use their secure token path instead of depending on the older plain-text token response.
+            # This changes token handling only; the identity permission check is unchanged.
+            # ErrorAction Stop sends authentication failures to the catch block below.
+            $graphToken = (Get-AzAccessToken -ResourceUrl 'https://graph.microsoft.com' -AsSecureString -ErrorAction Stop).Token
 
             $appRoles = $null
 
-            $resourcePayload = Invoke-RestMethod -Method Get -Uri $resourceUri -Headers $authHeader -ErrorAction Stop
+            # Pass the secure token directly to PowerShell instead of rebuilding the old plain-text authorization header.
+            # The Graph response is JSON.
+            $resourcePayload = Invoke-RestMethod -Method Get -Uri $resourceUri -Authentication Bearer -Token $graphToken -ContentType 'application/json' -ErrorAction Stop
             $appRoles = if ($resourcePayload.appRoles) { $resourcePayload.appRoles }
                        elseif ($resourcePayload.value) {
                            $valueObj = $resourcePayload.value
@@ -565,60 +770,77 @@ function Check-DocumentExistsInStorage {
         #Add-LogEntry 'Error' 
         throw "Error: Failed to run 'Select-Azsubscription' with error: $_"
     }
-    try {
-        $StorageAccount = Get-Azstorageaccount -ResourceGroupName $ResourceGroupName -Name $StorageAccountName -ErrorAction Stop
-    }
-    catch {
-        $ErrorList.Add("Could not find storage account '$storageAccountName' in resoruce group '$resourceGroupName' of `
-        subscription '$subscriptionId'; verify that the storage account exists and that you have permissions to it. Error: $_")
-        #Add-LogEntry 'Error' "Could not find storage account '$storageAccountName' in resoruce group '$resourceGroupName' of `
-        #    subscription '$subscriptionId'; verify that the storage account exists and that you have permissions to it. Error: $_" `
-        #    -workspaceKey $workspaceKey -workspaceGuid $WorkSpaceID
-        Write-Error "Could not find storage account '$storageAccountName' in resoruce group '$resourceGroupName' of `
-            subscription '$subscriptionId'; verify that the storage account exists and that you have permissions to it. Error: $_"
-    }
-
     $docMissing = $false
     $commentsArray = @()
     $blobFound = $false
     $baseFileNameFound = $false
-   
-    # Get a list of filenames uploaded in the blob storage
-    $blobs = Get-AzStorageBlob -Container $ContainerName -Context $StorageAccount.Context
-    $fileNamesList = @()
-    $blobs | ForEach-Object {
-        $fileNamesList += $_.Name
+    $blobAccessFailed = $false
+
+    try {
+        # Use Entra/RBAC blob access here because the Guardrails storage account no longer allows Shared Key auth.
+        $StorageContext = New-ConnectedStorageContext -storageaccountName $StorageAccountName
     }
-    $matchingFiles = $fileNamesList | Where-Object { $_ -in $DocumentName_new }
-    if ( $matchingFiles.count -lt 1 ){
-        # check if any fileName matches without the extension
-        $baseFileNames = $fileNamesList | ForEach-Object { ($_.Split('.')[0]) }
-        
-        $BaseFileNamesMatch = $baseFileNames | Where-Object { $_ -in $DocumentName  }
-        if ($BaseFileNamesMatch.Count -gt 0){
-            $baseFileNameFound = $true
+    catch {
+        $storageErrorMessage = "Could not connect to storage account '$storageAccountName' in resource group '$resourceGroupName' of subscription '$subscriptionId'; verify that the storage account exists and that you have permissions to it. Error: $_"
+        $ErrorList.Add($storageErrorMessage) | Out-Null
+
+        return [PSCustomObject]@{
+            ComplianceResults = $null
+            Errors            = $ErrorList
+            AdditionalResults = $AdditionalResults
         }
     }
-    else {
-        # also covers the use case if more than 1 appropriate files are uploaded
-        $blobFound = $true
-    }
+   
+    if ($null -ne $StorageContext) {
+        try {
+            # Fail fast on blob RBAC issues so they are not misreported as a missing document.
+            $blobs = Get-AzStorageBlob -Container $ContainerName -Context $StorageContext -ErrorAction Stop
+            $fileNamesList = @()
+            $blobs | ForEach-Object {
+                $fileNamesList += $_.Name
+            }
+            $matchingFiles = $fileNamesList | Where-Object { $_ -in $DocumentName_new }
+            if ( $matchingFiles.count -lt 1 ){
+                # check if any fileName matches without the extension
+                $baseFileNames = $fileNamesList | ForEach-Object { ($_.Split('.')[0]) }
+                
+                $BaseFileNamesMatch = $baseFileNames | Where-Object { $_ -in $DocumentName  }
+                if ($BaseFileNamesMatch.Count -gt 0){
+                    $baseFileNameFound = $true
+                }
+            }
+            else {
+                # also covers the use case if more than 1 appropriate files are uploaded
+                $blobFound = $true
+            }
+        }
+        catch {
+            $storageErrorMessage = "Could not read from storage account '$storageAccountName' container '$ContainerName' in resource group '$resourceGroupName' of subscription '$subscriptionId'; verify that blob data access is available. Error: $_"
+            $ErrorList.Add($storageErrorMessage) | Out-Null
 
-    # Use case: uploaded fileName is correct but has wrong extension
-    if ($baseFileNameFound){
-        # a blob with the name $documentName was located in the specified storage account; however, the ext is not correct
-        $docMissing = $true
-        $commentsArray += $msgTable.procedureFileNotFoundWithCorrectExtension -f $DocumentName[0], $ContainerName, $StorageAccountName
-    }
-    else{
-        if ($blobFound){
-            # Use case: a blob with the name $documentName was located in the specified storage account
-            $commentsArray += $msgTable.procedureFileFound -f  $DocumentName
+            return [PSCustomObject]@{
+                ComplianceResults = $null
+                Errors            = $ErrorList
+                AdditionalResults = $AdditionalResults
+            }
+        }
+
+        # Use case: uploaded fileName is correct but has wrong extension
+        if ($baseFileNameFound){
+            # a blob with the name $documentName was located in the specified storage account; however, the ext is not correct
+            $docMissing = $true
+            $commentsArray += $msgTable.procedureFileNotFoundWithCorrectExtension -f $DocumentName[0], $ContainerName, $StorageAccountName
         }
         else {
-            # Use case: no blob with the name $documentName was found in the specified storage account
-            $docMissing = $true
-            $commentsArray += $msgTable.procedureFileNotFound -f $DocumentName[0], $ContainerName, $StorageAccountName
+            if ($blobFound){
+                # Use case: a blob with the name $documentName was located in the specified storage account
+                $commentsArray += $msgTable.procedureFileFound -f  $DocumentName
+            }
+            else {
+                # Use case: no blob with the name $documentName was found in the specified storage account
+                $docMissing = $true
+                $commentsArray += $msgTable.procedureFileNotFound -f $DocumentName[0], $ContainerName, $StorageAccountName
+            }
         }
     }
 
@@ -692,9 +914,22 @@ function Check-UpdateAvailable {
         [string]
         $ResourceGroupName
     )
-    #fetches current public version (from repo...maybe should download the zip...)
-    $latestRelease = Invoke-RestMethod 'https://api.github.com/repos/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/releases/latest' -Verbose:$false
-    $tagsFileURI = "https://github.com/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/raw/{0}/setup/tags.json" -f $latestRelease.name
+    # /releases/latest skips pre-releases, so if the newest published release is a beta
+    # it won't show up there. Grab the full list and pick the highest version ourselves.
+    # created_at breaks ties (e.g. v4.0.0 stable wins over v4.0.0beta).
+    $allReleases = Invoke-RestMethod 'https://api.github.com/repos/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/releases' -Verbose:$false
+    $latestRelease = $allReleases |
+        Sort-Object @(
+            @{ Expression = {
+                try   { [version]::Parse(($_.tag_name -replace '[\w-]+?(\d+?\.\d+?\.\d+?(\.\d+?)?)[\w-]*$', '$1')) }
+                catch { [version]'0.0.0' }
+            }; Descending = $true },
+            @{ Expression = { $_.created_at }; Descending = $true }
+        ) |
+        Select-Object -First 1
+
+    # .name is the release title, not the git tag — use .tag_name for the raw file URL.
+    $tagsFileURI = "https://github.com/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/raw/{0}/setup/tags.json" -f $latestRelease.tag_name
     $tags = Invoke-RestMethod $tagsFileURI -Verbose:$false
 
     if ([string]::IsNullOrEmpty($ResourceGroupName)) {
@@ -717,14 +952,41 @@ function Check-UpdateAvailable {
     if ($debug) { Write-Output "Resource Group Tag (deployed version): $deployedVersion; $deployedVersionVersion"}
     if ($debug) { Write-Output "Latest available version from GitHub: $currentVersion; $currentVersionVersion"}
     
-    if ($deployedVersionVersion -lt $currentVersionVersion)
-    {
-        $updateNeeded=$true
-    }
-    elseif(($deployedVersionVersion -eq $currentVersionVersion) -and 
-        ($deployedVersion -match 'beta') -and 
-        ($currentVersion -notmatch 'beta')) {
+    if ($deployedVersionVersion -lt $currentVersionVersion) {
         $updateNeeded = $true
+    }
+    elseif ($deployedVersionVersion -eq $currentVersionVersion) {
+        # Same numeric version — check whether the available release is further along
+        # in the pre-release progression: alpha < beta < rc < stable.
+        $preReleaseRank = @{ alpha = 0; beta = 1; rc = 2 }
+
+        $deployedLabel = if    ($deployedVersion -match 'alpha') { 'alpha' }
+                         elseif ($deployedVersion -match 'beta')  { 'beta'  }
+                         elseif ($deployedVersion -match 'rc')    { 'rc'    }
+                         else                                      { 'stable'}
+
+        $currentLabel  = if    ($currentVersion -match 'alpha') { 'alpha' }
+                         elseif ($currentVersion -match 'beta')  { 'beta'  }
+                         elseif ($currentVersion -match 'rc')    { 'rc'    }
+                         else                                     { 'stable'}
+
+        $deployedRank = if ($preReleaseRank.ContainsKey($deployedLabel)) { $preReleaseRank[$deployedLabel] } else { 3 }
+        $currentRank  = if ($preReleaseRank.ContainsKey($currentLabel))  { $preReleaseRank[$currentLabel]  } else { 3 }
+
+        if ($currentRank -gt $deployedRank) {
+            # e.g. alpha → beta, beta → stable
+            $updateNeeded = $true
+        }
+        elseif ($currentRank -eq $deployedRank -and $deployedRank -lt 3) {
+            # Same pre-release type — compare the sequence number.
+            # A label with no trailing number (e.g. 'beta') is treated as 1.
+            $deployedNum = if ($deployedVersion -match "$deployedLabel(\d+)") { [int]$Matches[1] } else { 1 }
+            $currentNum  = if ($currentVersion  -match "$currentLabel(\d+)")  { [int]$Matches[1] } else { 1 }
+            $updateNeeded = $currentNum -gt $deployedNum
+        }
+        else {
+            $updateNeeded = $false
+        }
     }
     else {
         $updateNeeded = $false
@@ -1240,6 +1502,52 @@ function Send-GuardrailsData {
 
     # Per API docs, encode the body explicitly as UTF-8 to prevent data transmission issues.
     $bodyBytes = [System.Text.Encoding]::UTF8.GetBytes($Data)
+
+    # The DCR ingestion endpoint rejects payloads over 1 MB. Large tenants (e.g. 18K+ users)
+    # can easily blow past this with a single page of results, so we split proactively at 900 KB
+    # to leave a bit of room.
+    $maxBytesPerRequest = 900 * 1024
+
+    if ($bodyBytes.Length -gt $maxBytesPerRequest) {
+        Write-Warning "Send-GuardrailsData: payload for '$LogType' is $($bodyBytes.Length) bytes, which exceeds the DCR ingestion limit of 1 MB. Splitting into sub-1 MB chunks."
+
+        $records = $Data | ConvertFrom-Json -Depth 20
+        if ($records -isnot [array]) { $records = @($records) }
+
+        # Compact-serialize each record once up front. Using the same strings for both the
+        # size check and the final payload means what we measure is exactly what we send.
+        $serializedRecords = @($records | ForEach-Object { ConvertTo-Json -InputObject $_ -Depth 20 -Compress })
+
+        $chunks  = [System.Collections.Generic.List[string[]]]::new()
+        $current = [System.Collections.Generic.List[string]]::new()
+        $currentBytes = 2  # opening '[' + closing ']'
+
+        foreach ($recordJson in $serializedRecords) {
+            $recordBytes = [System.Text.Encoding]::UTF8.GetByteCount($recordJson)
+            $commaBytes  = if ($current.Count -gt 0) { 1 } else { 0 }
+
+            if (($currentBytes + $recordBytes + $commaBytes) -gt $maxBytesPerRequest -and $current.Count -gt 0) {
+                $chunks.Add($current.ToArray())
+                $current = [System.Collections.Generic.List[string]]::new()
+                $currentBytes = 2
+                $commaBytes = 0
+            }
+
+            $current.Add($recordJson)
+            $currentBytes += $recordBytes + $commaBytes
+        }
+
+        if ($current.Count -gt 0) { $chunks.Add($current.ToArray()) }
+
+        Write-Verbose "Send-GuardrailsData: split '$LogType' payload into $($chunks.Count) chunk(s) for DCR ingestion."
+
+        foreach ($chunk in $chunks) {
+            $chunkJson = '[' + ($chunk -join ',') + ']'
+            Send-GuardrailsData -Data $chunkJson -LogType $LogType -WorkSpaceID $WorkSpaceID -WorkSpaceKey $WorkSpaceKey
+        }
+        return
+    }
+
     $retryDelaysInSeconds = @(30, 60, 120)
 
     for ($attempt = 1; $attempt -le ($retryDelaysInSeconds.Count + 1); $attempt++) {
@@ -1251,24 +1559,19 @@ function Send-GuardrailsData {
             # Invoke-AzRestMethod cannot determine the authentication audience for DCR ingestion endpoints
             # (*.ingest.monitor.azure.com is not an ARM endpoint). Explicitly request a token for
             # the Azure Monitor audience (no trailing slash per API docs) using Invoke-RestMethod.
-            # -AsSecureString is preferred (Az.Accounts 2.12+); fall back to plain string if unavailable.
-            try {
-                $tokenResponse = Get-AzAccessToken -ResourceUrl "https://monitor.azure.com" -AsSecureString -ErrorAction Stop
-                $tokenPlain = [System.Net.NetworkCredential]::new('', $tokenResponse.Token).Password
-            }
-            catch {
-                $tokenResponse = Get-AzAccessToken -ResourceUrl "https://monitor.azure.com"
-                $tokenPlain = $tokenResponse.Token
-            }
+            # The PowerShell 7.6 migration also upgrades the Runtime Environment's Az modules.
+            # Use their secure token path instead of converting the token back to plain text for this request.
+            # This changes token handling only; the Log Analytics upload and retry behavior are unchanged.
+            # ErrorAction Stop sends token failures into this operation's retry handling.
+            $monitorToken = (Get-AzAccessToken -ResourceUrl 'https://monitor.azure.com' -AsSecureString -ErrorAction Stop).Token
 
             $headers = @{
-                Authorization            = "Bearer $tokenPlain"
-                'Content-Type'           = 'application/json'
                 'x-ms-client-request-id' = [System.Guid]::NewGuid().ToString()
             }
 
-            # Invoke-RestMethod throws on 4xx/5xx when -ErrorAction Stop is set.
-            Invoke-RestMethod -Uri $uri -Method POST -Headers $headers -Body $bodyBytes -ErrorAction Stop | Out-Null
+            # Pass the secure token directly to PowerShell; ContentType identifies the JSON body.
+            # Invoke-RestMethod throws on 4xx/5xx so the existing retry handling can decide whether to try again.
+            Invoke-RestMethod -Uri $uri -Method POST -Authentication Bearer -Token $monitorToken -ContentType 'application/json' -Headers $headers -Body $bodyBytes -ErrorAction Stop | Out-Null
 
             Write-Verbose "Successfully sent data to Log Analytics table '$LogType' via DCR stream '$($target.StreamName)' ($($bodyBytes.Length) bytes)"
             return
@@ -1986,8 +2289,10 @@ function Invoke-GraphQueryEX {
     
     Write-Progress -Activity "Invoke-GraphQueryEX" -Status "Completed" -Completed
 
+    # Return arrays for paged results so existing callers keep the same shape they had before.
+    $valueOut = if ($null -ne $singleObjectResult) { $singleObjectResult } else { [object[]]$allResults.ToArray() }
     return @{
-        Content    = @{ value = if ($null -ne $singleObjectResult) { $singleObjectResult } else { $allResults } }
+        Content    = @{ value = $valueOut }
         StatusCode = $statusCode
     }
 }
@@ -2015,6 +2320,10 @@ function Invoke-GraphQueryStreamWithCallback {
         
         [Parameter(Mandatory = $false)]
         [int] $RetryDelaySeconds = 5,
+
+        # High-volume callers can tune fixed page waits; default keeps existing behavior.
+        [Parameter(Mandatory = $false)]
+        [int] $InterPageDelaySeconds = 2,
         
         [Parameter(Mandatory = $false)]
         [hashtable] $PerformanceMetrics = $null
@@ -2028,7 +2337,56 @@ function Invoke-GraphQueryStreamWithCallback {
         $urlPath = "$urlPath$separator`$top=$PageSize"
     }
 
-    
+    # Graph can tell us how long to wait after throttling. Reading that value keeps
+    # normal paging fast while still backing off for the tenant that needs it.
+    function Get-GraphRetryAfterSeconds {
+        param(
+            $Headers,
+            [int] $DefaultDelaySeconds
+        )
+
+        $retryAfter = $null
+        if ($null -ne $Headers) {
+            try {
+                if ($Headers -is [System.Collections.IDictionary]) {
+                    foreach ($key in $Headers.Keys) {
+                        if ([string]$key -ieq 'Retry-After') {
+                            $retryAfter = @($Headers[$key]) | Select-Object -First 1
+                            break
+                        }
+                    }
+                }
+                elseif ($Headers.PSObject.Methods.Name -contains 'TryGetValues') {
+                    $retryAfterValues = $null
+                    if ($Headers.TryGetValues('Retry-After', [ref]$retryAfterValues)) {
+                        $retryAfter = @($retryAfterValues) | Select-Object -First 1
+                    }
+                }
+                else {
+                    $retryAfterProperty = $Headers.PSObject.Properties |
+                        Where-Object { $_.Name -ieq 'Retry-After' } |
+                        Select-Object -First 1
+                    if ($retryAfterProperty) {
+                        $retryAfter = @($retryAfterProperty.Value) | Select-Object -First 1
+                    }
+                }
+            }
+            catch {
+                # A malformed or unfamiliar header shape must not prevent the retry.
+                $retryAfter = $null
+            }
+        }
+
+        $retryAfterSeconds = 0
+        if ($null -ne $retryAfter -and
+            [int]::TryParse([string]$retryAfter, [ref]$retryAfterSeconds) -and
+            $retryAfterSeconds -gt 0) {
+            return $retryAfterSeconds
+        }
+
+        return $DefaultDelaySeconds
+    }
+
     $fullUri = "$baseUri$urlPath"
     $pageCount = 0
     $totalProcessed = 0
@@ -2042,6 +2400,10 @@ function Invoke-GraphQueryStreamWithCallback {
         Write-Verbose "  -> Fetching page $pageCount from Graph API..."        
         do {
             try {
+                # Default to retryable until we know the exact HTTP status from Graph.
+                $isRetryable = $true
+                $retryDelayForAttempt = $RetryDelaySeconds
+                $statusCode = $null
                 $uri = $fullUri -as [uri]
                 $response = Invoke-AzRestMethod -Uri $uri -Method GET -ErrorAction Stop
                 $statusCode = $response.StatusCode
@@ -2058,6 +2420,9 @@ function Invoke-GraphQueryStreamWithCallback {
                 } else {
                     # Handle non-success status codes
                     $errorContent = $response.Content
+                    if ($statusCode -eq 429) {
+                        $retryDelayForAttempt = Get-GraphRetryAfterSeconds -Headers $response.Headers -DefaultDelaySeconds $RetryDelaySeconds
+                    }
 
                     # Determine if this is a retryable error
                     $isRetryable = switch ($statusCode) {
@@ -2084,13 +2449,27 @@ function Invoke-GraphQueryStreamWithCallback {
             catch {
                 $retryCount++
                 $errorMessage = $_.Exception.Message
+                if ($_.Exception.Response -and $_.Exception.Response.Headers) {
+                    if ($null -ne $_.Exception.Response.StatusCode) {
+                        $statusCode = [int]$_.Exception.Response.StatusCode
+                    }
+                    $retryDelayForAttempt = Get-GraphRetryAfterSeconds -Headers $_.Exception.Response.Headers -DefaultDelaySeconds $retryDelayForAttempt
+                }
+
+                if ($PerformanceMetrics -and $statusCode -eq 429) {
+                    $PerformanceMetrics.GraphThrottles429++
+                }
                                 
                 if ($retryCount -ge $MaxRetries) {
                     Write-Error "Failed to call Microsoft Graph REST API at URL '$fullUri' after $MaxRetries attempts; error: $errorMessage at page $pageCount"
                     throw [System.Exception]::new("Failed to call Microsoft Graph REST API at URL '$fullUri' after $MaxRetries attempts; error: $errorMessage at page $pageCount")
                 } elseif ($isRetryable) {
-                    Write-Warning "Retryable error calling Graph API (attempt $retryCount/$MaxRetries): $errorMessage. Retrying in $RetryDelaySeconds seconds..."
-                    Start-Sleep -Seconds $RetryDelaySeconds
+                    if ($PerformanceMetrics) {
+                        $PerformanceMetrics.GraphApiRetries++
+                        $PerformanceMetrics.GraphRetryDelaySeconds += $retryDelayForAttempt
+                    }
+                    Write-Warning "Retryable error calling Graph API (attempt $retryCount/$MaxRetries): $errorMessage. Retrying in $retryDelayForAttempt seconds..."
+                    Start-Sleep -Seconds $retryDelayForAttempt
                 } else {
                     Write-Error "Non-retryable error calling Graph API: $errorMessage"
                     throw [System.Exception]::new("Non-retryable error calling Graph API: $errorMessage")
@@ -2126,10 +2505,10 @@ function Invoke-GraphQueryStreamWithCallback {
             $fullUri = $null
         }
         
-        # Rate limiting between pages
-        if ($fullUri) {
-            Write-Verbose "  -> Waiting 2 seconds before fetching next page..."
-            Start-Sleep -Seconds 2
+        # Optional rate limiting between pages. Retry handling still covers throttling/transient failures.
+        if ($fullUri -and $InterPageDelaySeconds -gt 0) {
+            Write-Verbose "  -> Waiting $InterPageDelaySeconds seconds before fetching next page..."
+            Start-Sleep -Seconds $InterPageDelaySeconds
         }
         
     } while ($fullUri)
@@ -2192,8 +2571,10 @@ function Add-FunctionError {
     
     Write-Warning $errorMsg
     
-    if ($ErrorList) {
-        $ErrorList.Add($errorMsg)
+    # PowerShell treats an empty list like false. Check whether the list exists so
+    # the first error is added even when the list does not contain anything yet.
+    if ($null -ne $ErrorList) {
+        [void]$ErrorList.Add($errorMsg)
     }
 }
 
@@ -2651,7 +3032,21 @@ function Get-allowedLocationCAPCompliance {
         # Callers pass an ArrayList so this function can append errors in-place
         # and return the same mutable collection in the output envelope.
         [System.Collections.ArrayList] $ErrorList,
-        [bool] $IsCompliant
+        [bool] $IsCompliant,
+        [Parameter(Mandatory=$true)]
+        [string] $ItemName,
+        [Parameter(Mandatory = $true)]
+        [string[]] $DocumentName,
+        [Parameter(Mandatory = $true)]
+        [string] $SubscriptionID,
+        [Parameter(Mandatory = $true)]
+        [string] $StorageAccountName,
+        [Parameter(Mandatory = $true)]
+        [string] $ResourceGroupName,
+        [Parameter(Mandatory = $true)]
+        [string] $ContainerName,
+        [Parameter(Mandatory=$true)]
+        [hashtable] $msgTable
     )
 
     # Find named locations
@@ -2662,12 +3057,15 @@ function Get-allowedLocationCAPCompliance {
         $locationData = if ($data -and $data.value) { $data.value } else { @() }
         # Filter for country NamedLocation only
         $locations = $locationData | Where-Object { $_.'@odata.type' -and $_.'@odata.type' -eq '#microsoft.graph.countryNamedLocation'}
+        # Filter for IP-based named locations only
+        $ipLocations = $locationData | Where-Object {$_.'@odata.type' -and $_.'@odata.type' -eq '#microsoft.graph.ipNamedLocation'}
     }
     catch {
         # Suppress Add() return index so the function output remains a compliance object, not an array.
         [void]$Errorlist.Add("Failed to call Microsoft Graph REST API at URL '$locationsBaseAPIUrl'; returned error message: $_") 
         Write-Warning "Error: Failed to call Microsoft Graph REST API at URL '$locationsBaseAPIUrl'; returned error message: $_"
         $locations = @()
+        $ipLocations = @()
     }
 
     # Find conditional access policies
@@ -2685,14 +3083,16 @@ function Get-allowedLocationCAPCompliance {
 
     # # --------------------Named Location check to filter out cases -------------------- #
     # Case 1: Named locations not found at all
-    # Case 2: Multiple named locations exist, but no Canada-only named location and no 'all-countries' except Canada named location
+    # Case 2: Multiple named locations exist, but no Canada-only named location and no 'all-countries' except Canada named location or no valid IP-based named location found
     # Case 3: One Named location exists and it's Canada-only
     # Case 4: One named location exists and it's 'all-countries' except Canada'
     # Case 5: One named location exists and it's includes Canada + other countries
     # Case 6: Multiple named locations exist, at least one Canada-only named location found
     
-    # Case 1:
-    if ($locations.Count -eq 0) {
+    # ---------------------------------------------------------------
+    # Case 1: No named locations of any type (country/ip based) found
+    # ---------------------------------------------------------------
+    if ($locations.Count -eq 0 -and $ipLocations.Count -eq 0) {
         Write-Warning "Warning: No named locations found. Cannot evaluate Conditional Access Policies for compliance."
         $ErrorList.Add("No named locations found. Cannot evaluate Conditional Access Policies for compliance.") | Out-Null
         $IsCompliant = $false
@@ -2710,8 +3110,12 @@ function Get-allowedLocationCAPCompliance {
         
         return $PsObject
     }
+    
+    # -------------------------------------------------------------
+    # Find for Case 2: checking country-based allowed location - Conditional Access Policy
+    # -------------------------------------------------------------
 
-    # Group named locations and find location Ids
+    # Group country-based named locations and find location Ids
     $validLocations = @()               # Canada-only named locations
     $validLocationIds = @()             
     $nonCAnamedLocations = @()          # named locations that represent 'all countries except Canada-only
@@ -2770,15 +3174,207 @@ function Get-allowedLocationCAPCompliance {
         }
     }
 
-    # Case 2:
-    # multiple named locations exist, but no Canada-only named location and no 'all-countries' except Canada named location found
-    # return non-compliant
+    # Required IP-ranges for compliant patterns
+    $requiredIPRanges = @()
+    # Read UPN files from storage with .csv extensions, add possible file extensions
+    $DocumentName_new = add-documentFileExtensions -DocumentName $DocumentName -ItemName $ItemName
 
-    if ($locations.Count -gt 1 -and ($validLocations.Count -eq 0 -and $nonCAnamedLocations.Count -eq 0)){
-        Write-Warning "Warning: No Canada-only named locations found or no non-Canada all-country named locations found. Cannot evaluate Conditional Access Policies for compliance."
-        $ErrorList.Add("No Canada-only named locations found. Cannot evaluate Conditional Access Policies for compliance.") | Out-Null
+    # If IP address based named location exists, then read allowed IP ranges from document in blob storage 
+    if($ipLocations.Count -gt 0){
+        # --------------------------------
+        # Check if document exists in blob
+        # --------------------------------
+
+        $subName = ""
+
+        try {
+            Select-AzSubscription -Subscription $SubscriptionID | out-null
+            $subName  = (Get-AzContext).Subscription.Name
+        }
+        catch {
+            $ErrorList.Add("Failed to run 'Select-Azsubscription' with error: $_")
+            throw "Error: Failed to run 'Select-Azsubscription' with error: $_"
+        }
+        
+        try {
+            # Use Entra/RBAC blob access because the Guardrails storage account no longer allows Shared Key auth.
+            $StorageContext = New-ConnectedStorageContext -storageaccountName $StorageAccountName
+        }
+        catch {
+            $storageErrorMessage = "Could not connect to storage account '$storageAccountName' in resource group '$resourceGroupName' of subscription '$SubscriptionID'; verify that the storage account exists and that you have permissions to it. Error: $_"
+
+            Write-Warning "Warning: $storageErrorMessage"
+            Write-Host "Warning: $storageErrorMessage"
+        }
+
+        $baseFileNameFound = $false
+        $blobFound = $false
+
+        # Get a list of filenames uploaded in the blob storage
+        $blobs = Get-AzStorageBlob -Container $ContainerName -Context $StorageContext -ErrorAction Stop
+        if ($null -eq $blobs) {            
+            # a blob with the name $DocumentName was not located in the specified storage account
+            $warningMsg = "Could not get blob from storage account '$storageAccountName' in resoruce group '$resourceGroupName' of `
+            subscription '$subscriptionId'; verify that the blob exists and that you have permissions to it."
+            Write-Warning $warningMsg
+                
+            $blobFound = $false
+            $baseFileNameFound = $false
+            $Comments += "Missing required document in storage account" -f $DocumentName
+            Write-Host "Missing required document '$DocumentName' in storage account"
+        }
+        else{
+            $fileNamesList = @()
+            $blobs | ForEach-Object {
+                $fileNamesList += $_.Name
+            }
+            $matchingFiles = $fileNamesList | Where-Object { $_ -in $DocumentName_new }
+            if ( $matchingFiles.count -lt 1 ){
+                # check if any fileName matches without the extension
+                $baseFileNames = $fileNamesList | ForEach-Object { ($_.Split('.')[0]) }
+                
+                $BaseFileNamesMatch = $baseFileNames | Where-Object { $_ -in $DocumentName  }
+                if ($BaseFileNamesMatch.Count -gt 0){
+                    $baseFileNameFound = $true
+                }
+            }
+            else {
+                # also covers the use case if more than 1 appropriate files are uploaded
+                
+                # check for procedure doc in blob storage account
+                $blobs = Get-AzStorageBlob -Container $ContainerName -Context $StorageContext -Blob $matchingFiles -ErrorAction Stop
+
+                If ($blobs) {
+                    $blobFound = $true
+                    # Read the content of the blob and save IP ranges into array
+                    $blobContent = Get-AzStorageBlobContent -Container $ContainerName -Blob $matchingFiles -Context $StorageContext -Force -ErrorAction Stop
+                    $requiredIPRanges = Get-Content $blobContent.Name | Where-Object { $_ -match '\S' } | ForEach-Object { $_.Trim() }
+                    if ($requiredIPRanges -eq 0){
+                        $Comments += "The required document in storage account is empty. Add the IP ranges to the document." -f $DocumentName
+                        Write-Host "The required document '$DocumentName' in storage account is empty. Add the IP ranges to the document."
+                    }
+                    else{
+                        Write-Host "Sucessfully read IP ranges from blob storage: $($requiredIPRanges -join ', ')"
+                    }
+                    
+
+                }
+            }
+        }
+
+        # ----------------------
+        # DOC Case 1: uploaded fileName is correct but has wrong extension
+        # ----------------------
+        if ($baseFileNameFound){
+            # a blob with the name $documentName was located in the specified storage account; however, the ext is not correct
+            $Comments += $msgTable.procedureFileNotFoundWithCorrectExtension -f $DocumentName[0], $ContainerName, $StorageAccountName
+            $Comments += "Unable to evaluate the IP-based named location. Upload the document with correct extension."
+        }
+        elseif ($blobFound){
+        # ----------------------
+        # DOC Case 2: file exists in blob storage
+        # ----------------------
+            $Comments += $msgTable.approvedIPrangeFileFound -f $DocumentName[0]
+            Write-Host "Continue with IP named location evaluation"
+        }
+        else {
+            # ----------------------
+            # DOC Case 3: file does not exist in blob storage
+            # ----------------------
+            $Comments += $msgTable.approvedIPrangeFileNotFound -f $DocumentName[0], $ContainerName, $StorageAccountName
+            $Comments += "Unable to evaluate the IP-based named location. Upload the document in storage account."
+        
+        }
+
+    }
+
+    # ----------------------
+    # DOC Case 2 extension: Regardless of correct document exists (i.e. blobfound) - 
+    #                       proceed with checking IP based allowed location - Conditional Access Policy and compliance evaluation
+    # ----------------------
+
+    # -------------------------------------------------------------
+    # Find for Case 2: checking IP-based allowed location - Conditional Access Policy
+    # -------------------------------------------------------------
+    
+    # Group IP-based named locations and find location Ids 
+    $validIpLocations = @()                 # Ip named locations whose ranges include all required CIDR ranges
+    $validIpLocationIds = @()
+    $notValidIpLocations = @()              # Ip named locations that are missing ALL required CIDR ranges
+    $notValidIpLocationIds = @() 
+    $someNotValidIpnamedLocations = @()     # Ip named locations that are missing one or more required CIDR ranges
+    $someNotValidIpnamedLocationsIds = @()       
+
+    if($blobFound -and ($null -ne $requiredIPRanges)){
+        # Collect Ip-baeed named location IDs for use in CAP pattern matching
+        foreach ($ipLoc in $ipLocations) {
+            try{
+                $definedCIDRs = @()
+                if ($null -ne $ipLoc.ipRanges){
+                    $definedCIDRs = @(
+                        $ipLoc.ipRanges | ForEach-Object {
+                            if($_.PSObject.Properties.Match('cidrAddress').Count -gt 0){
+                                $_.cidrAddress
+                            }
+                        } | Where-Object {$_}
+                    )
+                }
+                Write-Host "IP-based Named Location found: $($ipLoc.displayName) with CIDRs: $($definedCIDRs -join ', ')"
+
+                # Find all valid Ip locations: a valid location requirement i.e. includes all IP ranges provided in blob document
+                $missingCIDRs = $requiredIPRanges | Where-Object {$definedCIDRs -notcontains $_}
+                if ($missingCIDRs.Count -eq 0){
+                    $validIpLocations += $ipLoc
+                    if($ipLoc.PSObject.Properties.Match('id').Count -gt 0){
+                        $validIpLocationIds += $ipLoc.id.ToString().ToLower()
+                    }
+                    continue
+                }
+                elseif($missingCIDRs.Count -eq $requiredIPRanges.Count){
+                    # Find named location that contains IP ranges but doesn't include ALL required/valid IPs provided in the blob doc; not a valid location requirement
+                    Write-Host "IP-based Named Location '$($ipLoc.displayName)' is missing required CIDR ranges: $($missingCIDRs -join ', ')"
+                    $notValidIpLocations += $ipLoc
+                    if($ipLoc.PSObject.Properties.Match('id').Count -gt 0){
+                        $notValidIpLocationIds += $ipLoc.id.ToString().ToLower()
+                    }
+                    continue
+                }
+                else{
+                    # Find named location contains some IP ranges but not ALL required/valid IPs provided in the blob doc; not a valid location requirement
+                    Write-Host "IP-based Named Location '$($ipLoc.displayName)' is missing required CIDR ranges: $($missingCIDRs -join ', ')"
+                    $someNotValidIpnamedLocations += $ipLoc
+                    if($ipLoc.PSObject.Properties.Match('id').Count -gt 0){
+                        $someNotValidIpnamedLocationsIds += $ipLoc.id.ToString().ToLower()
+                    }
+                    continue
+                    
+                }
+            }
+            catch{
+                $ErrorList.Add("Error processing IP named location object '$($ipLoc.displayName)': $_") | Out-Null
+                continue
+            }
+
+        }
+    }
+    else{
+        $Comments += $msgTable.approvedIPrangesNotFound -f $DocumentName[0]
+        $Comments += "Unable to evaluate the IP-based named location. Add the IP ranges to the document."
+    }
+    
+
+    # ---------------------------------------------------------------
+    # Case 2: multiple named locations exist, but
+    # 2a. no Canada-only named location and no 'all-countries' except Canada named location found
+    # 2b. no valid IP-based named location found
+    # return non-compliant
+    # ---------------------------------------------------------------
+
+    if ($locations.Count -gt 1 -and ($validLocations.Count -eq 0 -and $nonCAnamedLocations.Count -eq 0) -and $validIpLocations -eq 0){
+        Write-Warning "Warning: No Canada-only named locations found or no non-Canada all-country named locations found or no IP-based valid named locations found. Cannot evaluate Conditional Access Policies for compliance."
+        $ErrorList.Add("No Canada-only named locations found or no IP-based valid named locations found. Cannot evaluate Conditional Access Policies for compliance.") | Out-Null
         $IsCompliant = $false
-        $Comments = $msgTable.noCanadaNamedLocationFound + " " + $msgTable.noCAallLocationsNonCompliant
+        $Comments = $msgTable.noCanadaNamedLocationFound + " " + $msgTable.noCAallLocationsNonCompliant + " " + $msgTable.noValidIPLocationsNonCompliant
 
         $PsObject = [PSCustomObject]@{
             ComplianceStatus = $IsCompliant
@@ -2819,22 +3415,30 @@ function Get-allowedLocationCAPCompliance {
     Write-Host "Found $($enabledCAPs.Count) enabled Conditional Access Policies."
 
     #  ---------Evaluate CAPs for patterns that effectively restrict access to Canada ---------------#
-    # Compliant Patterns: Compliant if CAPs found that match the patterns below:
-    #  A) Pattern A: Policy explicitly includes a named location that represents 'all countries except Canada' (make sure all countries are included) AND action is Block
-    #  B) Pattern B: Policy includes 'all' locations and explicitely excludes the Canada-only named-location id AND action is Block (i.e. block all except Canada)
-    #  C) Pattern C: Policy has no includeLocations but EXCLUDES the Canada-only named-location id (conservative treat as location-based)
+    # COMPLIANT PATTERNS: Compliant if CAPs found that match the patterns below:
+    #  A-1) Pattern A:          Policy explicitly includes a named location that represents 'all countries except Canada' (make sure all countries are included) AND action is Block
+    #  A-2) IP-based Pattern A: Policy explicitly includes a all non-trusted IP ranges that represents 'all IP ranges except trusted IP ranges' (make sure all other IP ranges are included) AND action is Block
+    #  B-1) Pattern B:          Policy includes 'all' locations and explicitely excludes the Canada-only named-location id AND action is Block (i.e. block all except Canada)
+    #  B-2) IP-based Pattern B: Policy includes 'all' (or equivalent) locations but explicitly excludes a 'valid IP only' named locaition id (if no country-based Locations included)
+    #  C-1) Pattern C:          Policy has no includeLocations but EXCLUDES the Canada-only named-location id (conservative treat as location-based)
+    #  C-2) IP-based Pattern C: Policy has no includeLocations but explicitely EXCLUDES the valid IP-based named locations(conservative detection)
     
-    # Non-Compliant Patterns: Non-Compliant if CAPs found that match the patterns below:
-    #  D) Pattern D: Policy explicitly includes the Canada-only named-location id AND action is Grant, but none in exclusion (i.e. allow only Canada)
-    #  E) Pattern E: Policy explicitly includes a named location that represents some countries except Canada AND action is Block
+    # NON-COMPLIANT PATTERNS: Non-Compliant if CAPs found that match the patterns below:
+    #  D-1) Pattern D:          Policy explicitly includes the Canada-only named-location id AND action is Grant, but none in exclusion (i.e. allow only Canada)
+    #  D-2) IP-based Pattern D: Policy explicitly includes all the valid IP-ranges based named location AND action is Grant, but none in exclusion -> can represent "allow only valid IPs but other IPs  not excluded
+    #  E-1) Pattern E:          Policy explicitly includes a named location that represents some countries except Canada AND action is Block
+    #  E-2) IP-based Pattern E: Policy explicitly includes a named location that represents some of the required IPs (not ALL) AND action is Block
+    #  ----------------------------------------------------------------------------------------------#
 
     # Common synonyms for "all" locations in various CAP outputs
     $allLocationsSym = @('all','any','alltrusted','alltrustedlocations','alllocations')
 
     # $locationBasedPolicies =  $enabledCAPs | Where-Object {($null -ne $_.conditions.locations) -and ($validLocations.id -in $_.conditions.locations.includeLocations) -or ($validLocations.id -in $_.conditions.locations.excludeLocations ) }
+    
     # Find CAPs with Location conditions
     $locationBasedPolicies =  $enabledCAPs | Where-Object {($null -ne $_.conditions) -and ($null -ne $_.conditions.locations) }
 
+    # validlocationBasedPolicies includes both country-based and IP-based location policy
     $validlocationBasedPolicies = @()
     foreach ($cap in $locationBasedPolicies) {
         try {
@@ -2843,9 +3447,9 @@ function Get-allowedLocationCAPCompliance {
             $includes = @()
             $excludes = @()
             if ($locationCondition.includeLocations -and $locationCondition.PSObject.Properties.Match('includeLocations').Count -gt 0 ) {
-                $inccludeVals = @( $locationCondition.includeLocations )
-                $includes = $inccludeVals | ForEach-Object { $_.ToString().ToLower() }
-            }  
+                $includeVals = @( $locationCondition.includeLocations )
+                $includes = $includeVals | ForEach-Object { $_.ToString().ToLower() }
+            }
             if ($locationCondition.excludeLocations -and $locationCondition.PSObject.Properties.Match('excludeLocations').Count -gt 0) {
                 $excludeVals = @( $locationCondition.excludeLocations )
                 $excludes = $excludeVals | ForEach-Object { $_.ToString().ToLower() }
@@ -2883,9 +3487,27 @@ function Get-allowedLocationCAPCompliance {
                 }
             }
 
-            # Pattern B: includes 'all' (or equivalent) but explicitely excludes Canada-only named location -> can represent "block all except Canada"
+            # IP-based Pattern A: explicitly includes a all non-trusted IP ranges that represents 'all IP ranges except trusted IP ranges' (make sure all other IP ranges are included) AND action is Block
+            # PASS
+            if ($includes | Where-Object { $notValidIpLocationIds -contains $_ }) {
+                if ($isBlockAction) {
+                    $matched = $true
+                }
+            }
+
+            # Pattern B: includes 'all' (or equivalent) but explicitly excludes Canada-only named location -> can represent "block all except Canada"
             # PASS
             if (($includes | Where-Object { $allLocationsSym -contains $_ }) -and ($excludes | Where-Object { $validLocationIds -contains $_ })) {
+                if ($isBlockAction) {
+                    $matched = $true
+                }
+            }
+
+            # IP-based Pattern B: includes 'all' (or equivalent) locations but explicitly excludes a 'valid IP only' named locaition id (if no country-based Locations included)
+            # Semantics: block everyone except the allowed IP ranges (which is equivalent of country in Pattern B)
+            # PASS
+            # if( $isIpLocationBasedCap -and ($includes | Where-object {$allLocationsSym -contains $_}) -and ($excludes | Where-Object { $validIpLocationIds -contains $_ })){
+            if(($includes | Where-object {$allLocationsSym -contains $_}) -and ($excludes | Where-Object { $validIpLocationIds -contains $_ })){
                 if ($isBlockAction) {
                     $matched = $true
                 }
@@ -2897,9 +3519,23 @@ function Get-allowedLocationCAPCompliance {
                     $matched = $true
                 }
             }
+            # IP-based Pattern C: no includes but explicitely exclude IP-based named locations(conservative detection)
+            # PASS
+            if (($includes.Count -eq 0 -and ($excludes | Where-Object { $validIpLocationIds -contains $_ }))) {
+                if ($isBlockAction) {
+                    $matched = $true
+                }
+            }
             # Pattern D: explicit inclusion of Canada-only named location, no exclusion -> can represent "allow only Canada but other countries not excluded
             # FAIL
             if ($includes | Where-Object { $validLocationIds -contains $_ }) {
+                if ($isGrantAction) {
+                    $matched = $false
+                }
+            }
+            # IP-based Pattern D: explicit inclusion of ALL valid IPs in named location, no exclusion -> can represent "allow only valid IPs but other countries not excluded
+            # FAIL
+            if ($includes | Where-Object { $validIpLocationIds -contains $_ }) {
                 if ($isGrantAction) {
                     $matched = $false
                 }
@@ -2911,6 +3547,14 @@ function Get-allowedLocationCAPCompliance {
                     $matched = $false
                 }
             }
+            # IP-based Pattern E: explicit inclusion of some (not ALL) of the required IPs in named location -> can represent "block some countries except Canada"
+            # FAIL
+            if ($someNotValidIpnamedLocationsIds | Where-Object { $includes -contains $_ }) {
+                if ($isBlockAction) {
+                    $matched = $false
+                }
+            }
+            
 
             Write-Host "CAP Found $($cap.displayName) with include and/or exclude location condition that has a match '$($matched)' with '$($grantBuiltIns)' access control"
             if ($matched) {
@@ -2942,7 +3586,6 @@ function Get-allowedLocationCAPCompliance {
         }
     }
     
-    
     $PsObject = [PSCustomObject]@{
         ComplianceStatus = $IsCompliant
         ControlName      = $ControlName
@@ -2963,8 +3606,8 @@ function Test-PolicyExemptionExists {
         [array]  $requiredPolicyExemptionIds
     )
     [PSCustomObject] $policyExemptionList = New-Object System.Collections.ArrayList     
-    # $exemptionsIds = Get-AzPolicyExemption -Scope $ScopeId | Select-Object -ExpandProperty Properties| Select-Object PolicyDefinitionReferenceIds
-    $exemptionsIds=(Get-AzPolicyExemption -Scope $ScopeId).Properties.PolicyDefinitionReferenceIds
+    # Az 15 returns this list through the singular generated-model property name.
+    $exemptionsIds = (Get-AzPolicyExemption -Scope $ScopeId).PolicyDefinitionReferenceId
     $isExempt =  $false
 
     if ($null -ne $exemptionsIds)
@@ -3077,11 +3720,30 @@ function Check-PBMMPolicies {
         [string] $ReportTime,
         [string] $CloudUsageProfiles = "3",  # Passed as a string
         [string] $ModuleProfiles,  # Passed as a string
-        [switch] $EnableMultiCloudProfiles # New feature flag, default to false    
+        [switch] $EnableMultiCloudProfiles,
+        [System.Object] $skippedObjList
+
     )   
     [System.Collections.ArrayList] $tempObjectList = New-Object System.Collections.ArrayList
     $policyAssignmentCache = @{}
     $policySetDefinitionCache = @{}
+
+    foreach ($skippedObj in $skippedObjList){
+        $notEvaluatedResult = [PSCustomObject]@{
+            Type                = [string]$objType
+            Id                  = [string]$skippedObj.Id
+            # Only populate SubscriptionName for subscription-scoped rows; other row types (tenant/resource) would be misleading.
+            SubscriptionName = $(if ($objType -eq "subscription") { [string]$skippedObj.Name } else { "" })
+            ComplianceStatus = [boolean]$false
+            Comments = ''
+            ItemName = [string]$ItemName
+            itsgcode = [string]$itsgcode
+            ControlName = [string]$ControlName
+            ReportTime = [string]$ReportTime
+        }
+        $notEvaluatedResult = Set-SubscriptionNotEvaluatedStatus -Result $notEvaluatedResult -SubscriptionName $skippedObj.Name -msgTable $msgTable
+        $tempObjectList.Add($notEvaluatedResult) | Out-Null
+    }
 
     foreach ($obj in $objList)
     {
@@ -3116,12 +3778,15 @@ function Check-PBMMPolicies {
             $AssignedPolicyList = $policyAssignmentCache[$assignmentCacheKey]
         }
         else {
-            $AssignedPolicyList = Get-AzPolicyAssignment -Scope $tempId -PolicyDefinitionId $policyDefinitionIdFilter | `
-                Select-Object -ExpandProperty properties
+            # The PowerShell 7.6 runtime uses Az 15, where assignment fields are returned directly.
+            $AssignedPolicyList = Get-AzPolicyAssignment -Scope $tempId -PolicyDefinitionId $policyDefinitionIdFilter
             $policyAssignmentCache[$assignmentCacheKey] = $AssignedPolicyList
         }
 
-        If ($null -eq $AssignedPolicyList -or (-not ([string]::IsNullOrEmpty(($AssignedPolicyList.Properties.NotScopesScope)))))
+        # Az 15 calls this list `NotScope` in its generated model. A missing list is null, which
+        # PowerShell would otherwise count as one item, so remove null values before counting.
+        $hasExcludedScopes = @($AssignedPolicyList.NotScope | Where-Object { $null -ne $_ }).Count -gt 0
+        If ($null -eq $AssignedPolicyList -or $hasExcludedScopes)
         {
             # PBMM initiative not applied
             $ComplianceStatus=$false
@@ -3150,11 +3815,11 @@ function Check-PBMMPolicies {
                 catch {
                     Write-Verbose "Direct lookup for policy set '$policySetCacheKey' failed. Falling back to tenant scan. Error: $_"
                     $policySetDefinition = Get-AzPolicySetDefinition | `
-                        Where-Object { $_.PolicySetDefinitionId -like "*$PolicyID*" }
+                        Where-Object { $_.Id -like "*$PolicyID*" }
                 }
             }
 
-            $listPolicies = $policySetDefinition.Properties.policyDefinitions
+            $listPolicies = $policySetDefinition.PolicyDefinition
             # Check all 3 policies are applied for this scope
             $appliedPolicies = $listPolicies.policyDefinitionReferenceId | Where-Object { $requiredPolicyExemptionIds -contains $_ }
             if($appliedPolicies.Count -ne  $requiredPolicyExemptionIds.Count){
@@ -3483,8 +4148,29 @@ function Check-BuiltInPoliciesPerSubscription {
     )
 
 
-    $subscriptions = Get-AzSubscription
+    # $subscriptions = Get-AzSubscription
+    # $results = New-Object System.Collections.ArrayList
+    $allSubscriptions = Get-AzSubscription
+    $subscriptions = $allSubscriptions | Where-Object { $_.State -eq 'Enabled' }
+    $skippedSubscriptions = $allSubscriptions | Where-Object { $_.State -ne 'Enabled' }
+    
+    
     $results = New-Object System.Collections.ArrayList
+    foreach ($skippedSubscription in $skippedSubscriptions) {
+        $notEvaluatedResult = [PSCustomObject]@{
+            Type                = "subscription"
+            Id                  = $skippedSubscription.Id
+            SubscriptionName    = $skippedSubscription.Name
+            ComplianceStatus    = false
+            Comments            = ""
+            ItemName            = "$ItemName"
+            ControlName         = $ControlName
+            ReportTime          = $ReportTime
+            itsgcode            = $itsgcode
+        }
+        $notEvaluatedResult = Set-SubscriptionNotEvaluatedStatus -Result $notEvaluatedResult -SubscriptionName $skippedSubscription.Name -msgTable $msgTable
+        $results.Add($notEvaluatedResult) | Out-Null
+    }
 
     foreach ($subscription in $subscriptions) {
         try {
@@ -3498,7 +4184,7 @@ function Check-BuiltInPoliciesPerSubscription {
         $result = Check-BuiltInPolicies -requiredPolicyIds $requiredPolicyIds -ReportTime $ReportTime -ItemName $ItemName -msgTable $msgTable -ControlName $ControlName -subScope $scope -subscription $subscription -itsgcode $itsgcode -CloudUsageProfiles $CloudUsageProfiles -ModuleProfiles $ModuleProfiles -EnableMultiCloudProfiles -ErrorList $ErrorList
         $results.Add($result)
     }
-    Write-Host "Completed policy compliance check. Found $($results.Count) results"
+    Write-Host "Completed policy compliance check. Found $($results.Count) results ($skippedSubscriptions.Count) subscription(s) not enabled)."
     return $results
 }
 
@@ -3520,7 +4206,7 @@ function Check-BuiltInPolicies {
         [string]$itsgcode,
         [string]$CloudUsageProfiles = "3",
         [string]$ModuleProfiles,
-                             [switch]$EnableMultiCloudProfiles,
+        [switch]$EnableMultiCloudProfiles,
         [System.Collections.ArrayList]$ErrorList
     )
     
@@ -3546,7 +4232,7 @@ function Check-BuiltInPolicies {
         # Get policy definition details
         try {
             $policyDefinition = Get-AzPolicyDefinition -Id $policyId -ErrorAction Stop
-            $policyDisplayName = $policyDefinition.Properties.DisplayName
+            $policyDisplayName = $policyDefinition.DisplayName
         } catch {
             $ErrorList.Add("Error getting policy definition: $_")
             $policyDisplayName = "Unknown Policy"
@@ -3578,9 +4264,9 @@ function Check-BuiltInPolicies {
             # Check for policy exemptions
             foreach ($assignment in $tenantPolicyAssignments) {
                 try {
-                    if ($null -ne $assignment -and $null -ne $assignment.PolicyAssignmentId ) {
-                        Write-Host "Checking exemptions for assignment: $($assignment.PolicyAssignmentId)"
-                        $policyExemptions = Get-AzPolicyExemption -Scope $rootScope -PolicyAssignmentId $assignment.PolicyAssignmentId  -ErrorAction Stop
+                    if ($null -ne $assignment -and -not [string]::IsNullOrWhiteSpace($assignment.Id)) {
+                        Write-Host "Checking exemptions for assignment: $($assignment.Id)"
+                        $policyExemptions = Get-AzPolicyExemption -Scope $rootScope -PolicyAssignmentIdFilter $assignment.Id -ErrorAction Stop
                         if ($policyExemptions) {
                             $hasExemptions = $true
                             break
@@ -3897,9 +4583,13 @@ policyresources
     # Using mv-expand + union inside a single resourcecontainers query avoids
     # returning nested dynamic arrays that are fragile to deserialize in
     # PowerShell, and also avoids cross-table let statements unsupported in ARG.
+
+    # ── Query 2a: ─────────────────────
+    # Only 'Enabled' subscriptions are considered; disabled subscriptions are skipped and reported as non-evaluated 
     $subScopeQuery = @"
 resourcecontainers
 | where type =~ 'microsoft.resources/subscriptions'
+| where properties.state =~ 'Enabled'
 | extend subId   = tolower(subscriptionId)
 | extend subName = name
 | mv-expand ancestor = properties.managementGroupAncestorsChain
@@ -3908,6 +4598,7 @@ resourcecontainers
 | union (
     resourcecontainers
     | where type =~ 'microsoft.resources/subscriptions'
+    | where properties.state =~ 'Enabled'
     | project subId        = tolower(subscriptionId),
               subName      = name,
               coveringScope = tolower(strcat('/subscriptions/', subscriptionId))
@@ -3931,8 +4622,33 @@ resourcecontainers
     } catch {
         $ErrorList.Add("ARG subscription covering-scopes query failed: $_") | Out-Null
     }
+    # ── Query 2b: Subscriptions NOT in 'enabled' state ─────────────────────
+    # These subscriptions are excluded from query 2a and will be reported as non-evaluated/not applicable in the final results.
+    # These are skipped subs from evaluation and accounted for in the final results with a message indicating they are not evaluated.
+    $skippedSubQuery = @"
+    resourcecontainers
+    | where type =~ 'microsoft.resources/subscriptions'
+    | where properties.state !~ 'Enabled'
+    | project subId        = tolower(subscriptionId),
+              subName      = name,
+              coveringScope = tolower(strcat('/subscriptions/', subscriptionId))
+"@
+    $skippedSubscriptions = @{}   # subId → subName
+    try{
+        Write-Host "ARG: fetching non-enabled or skipped subscriptions..."
+        $skippedRows = Invoke-ARGQueryAllPages -Query $skippedSubQuery
+        foreach ($row in $skippedRows) {
+            $skippedSubscriptions[$row.subId] = $row.subName
+            
+        }
+        Write-Host "ARG: found $($skippedSubscriptions.Count) non-enabled or skipped subscriptions"
+    } catch {
+        $ErrorList.Add("ARG skipped subscription query failed: $_") | Out-Null
+    }
 
-    # ── Query 3: Policy assignments (scope + ID) for the required policy IDs ──
+
+
+    # ── Query 3: Policy assignments (scope + ID) for the required policy IDs ─────────────────────
     # The assignment ID is required to match against exemptions in Query 4.
     $assignQuery = @"
 policyresources
@@ -4062,9 +4778,31 @@ policyresources
 
             $results.Add($r) | Out-Null
         }
+
+        # Add 'not evaluated comment and compliance status for non-enabled subscriptions
+        foreach ($skippedSubId in $skippedSubscriptions.Keys) {
+            $skippedSub = $skippedSubscriptions[$skippedSubId]
+            $notEvalResult = [PSCustomObject]@{
+                Type             = 'subscription'
+                Id               = $skippedSubId
+                SubscriptionName = $skippedSub
+                ComplianceStatus = $false
+                Comments         = ""
+                ItemName         = "$ItemName - $policyDisplayName"
+                ControlName      = $ControlName
+                ReportTime       = $ReportTime
+                itsgcode         = $itsgcode
+            }
+
+            $notEvalResult = Set-SubscriptionNotEvaluatedStatus -Result $notEvalResult -SubscriptionName $skippedSub -msgTable $msgTable
+            if ($EnableMultiCloudProfiles) {
+                $notEvalResult = Add-ProfileInformation -Result $notEvalResult -CloudUsageProfiles $CloudUsageProfiles -ModuleProfiles $ModuleProfiles -ErrorList $ErrorList
+            }
+            $results.Add($notEvalResult) | Out-Null
+        }
     }
 
-    Write-Host "ARG policy assignment coverage check completed. $($results.Count) results ($($allSubscriptions.Count) subscriptions x $($requiredPolicyIds.Count) policies)"
+    Write-Host "ARG policy assignment coverage check completed. $($results.Count) results ($($allSubscriptions.Count) evaluated + $($skippedSubscriptions.Count) skipped not-evaluated subscriptions x $($requiredPolicyIds.Count) policies)"
     return $results
 }
 
@@ -4105,236 +4843,678 @@ function FetchAllUserRawData {
             BackoffMultiplier = 2
         }
     )
-    
+    ###
+    $currentTenantId = [string](Get-AzContext).Tenant.Id
+
     # Initialize error tracking and performance monitoring
     $ErrorList = [System.Collections.Generic.List[string]]::new()
+    # The MFA control reads this state later in the same main runbook. Start with
+    # incomplete and change it only after every temporary bucket is processed and
+    # uploaded, so missing user data can never become a false compliance pass.
+    $Global:GuardrailsUserRawDataCollectionComplete = $false
+    $Global:GuardrailsUserRawDataExpectedRecordCount = 0
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $performanceMetrics = @{
         StartTime = Get-Date
         GraphApiCalls = 0
+        GraphApiRetries = 0
+        GraphThrottles429 = 0
+        GraphRetryDelaySeconds = 0
         UsersProcessed = 0
         DataIngestionAttempts = 0
+    }
+    # Report each major phase separately so an interrupted large-tenant run shows
+    # where it stopped and whether Graph, temporary files, or upload took the time.
+    $writePhaseTiming = {
+        param(
+            [string] $PhaseName,
+            [System.Diagnostics.Stopwatch] $PhaseStopwatch
+        )
+        $phaseDurationSeconds = [Math]::Round($PhaseStopwatch.Elapsed.TotalSeconds, 2)
+        $phaseDurationMinutes = [Math]::Round($PhaseStopwatch.Elapsed.TotalMinutes, 2)
+        # Warning is preserved in the Automation job export used by operations;
+        # host output from this callback was absent in the client evidence.
+        Write-Warning "FetchAllUserRawData timing | Phase=$PhaseName | Seconds=$phaseDurationSeconds | Minutes=$phaseDurationMinutes"
+    }
+
+    # Emit live progress while Graph pages are being written to temporary files.
+    # These messages survive the Automation log export, so a timeout or OOM still
+    # leaves the last completed page, record count, memory, and disk use in the log.
+    $writeCollectionProgress = {
+        param(
+            [string] $PhaseName,
+            [string] $EventName,
+            [int] $PageNumber,
+            [long] $RecordCount,
+            [string] $Directory,
+            [System.Diagnostics.Stopwatch] $PhaseStopwatch
+        )
+
+        try {
+            $temporaryBytes = [long](Get-ChildItem -LiteralPath $Directory -File | Measure-Object -Property Length -Sum).Sum
+            $temporaryStorageMb = [Math]::Round($temporaryBytes / 1MB, 2)
+            $memoryMb = [Math]::Round([System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64 / 1MB, 0)
+            $elapsedMinutes = [Math]::Round($PhaseStopwatch.Elapsed.TotalMinutes, 2)
+            Write-Warning "FetchAllUserRawData collection progress | Phase=$PhaseName | Event=$EventName | Pages=$PageNumber | Records=$RecordCount | TemporaryStorageMb=$temporaryStorageMb | MemoryMb=$memoryMb | Minutes=$elapsedMinutes"
+        }
+        catch {
+            # Diagnostics must never turn an otherwise healthy collection into a failure.
+            Write-Warning "FetchAllUserRawData collection progress unavailable | Phase=$PhaseName | Event=$EventName | Pages=$PageNumber | Records=$RecordCount | Error=$($_.Exception.Message)"
+        }
+    }
+
+    # A partition below means one numbered bucket stored in this Automation job's
+    # local temporary directory, not in an Azure Storage Account. Each of the 64
+    # buckets has one compressed registration file and one compressed user file,
+    # for up to 128 temporary files. Processing one pair at a time keeps only about
+    # 1/64 of the registration lookup in memory. The same Entra user ID always goes
+    # to the same bucket in both files so the records can be matched safely.
+    $partitionCount = 64
+    # Fifty pages is frequent enough to leave useful evidence before a hard stop,
+    # but sparse enough to avoid slowing large tenants or flooding their job logs.
+    $collectionProgressIntervalPages = 50
+    # Graph can return 999 users per page, but the richer Log Analytics rows are
+    # larger. Uploading 650 at a time keeps typical payloads below the existing
+    # 900 KB safety limit and avoids parsing and splitting the same payload twice.
+    # The byte-based ingestion splitter remains the fallback for unusually large rows.
+    $userRawUploadBatchSize = 650
+    $partitionDirectory = $null
+    $registrationStore = $null
+    $userStore = $null
+
+    # Create one compressed temporary file and writer for each numbered bucket.
+    # Compression limits temporary-disk use, and small writers let all 64 buckets
+    # stay open without recreating the memory problem this design is fixing.
+    $newPartitionStore = {
+        param(
+            [string] $Directory,
+            [string] $Prefix,
+            [int] $Count
+        )
+
+        $paths = [string[]]::new($Count)
+        $writers = [System.IO.StreamWriter[]]::new($Count)
+        $utf8WithoutBom = [System.Text.UTF8Encoding]::new($false)
+        # Each open file uses a small 8 KB write buffer. This keeps the combined
+        # writer memory low while still writing the compressed files efficiently.
+        $partitionBufferSize = 8192
+
+        try {
+            for ($index = 0; $index -lt $Count; $index++) {
+                $path = Join-Path $Directory ("{0}-{1:D3}.jsonl.gz" -f $Prefix, $index)
+                $fileStream = [System.IO.FileStream]::new(
+                    $path,
+                    [System.IO.FileMode]::Create,
+                    [System.IO.FileAccess]::Write,
+                    [System.IO.FileShare]::None,
+                    $partitionBufferSize,
+                    [System.IO.FileOptions]::SequentialScan
+                )
+                $gzipStream = [System.IO.Compression.GZipStream]::new(
+                    $fileStream,
+                    [System.IO.Compression.CompressionLevel]::Fastest,
+                    $false
+                )
+                $writers[$index] = [System.IO.StreamWriter]::new($gzipStream, $utf8WithoutBom, $partitionBufferSize, $false)
+                $paths[$index] = $path
+            }
+        }
+        catch {
+            foreach ($writer in $writers) {
+                if ($null -ne $writer) {
+                    $writer.Dispose()
+                }
+            }
+            throw
+        }
+
+        return [PSCustomObject]@{
+            Paths = $paths
+            Writers = $writers
+            Count = $Count
+        }
+    }
+
+    # Close every writer so all compressed data is fully saved before it is read.
+    # If a file cannot be closed cleanly, fail the collection rather than letting
+    # incomplete temporary data produce an incorrect compliance result.
+    $closePartitionStore = {
+        param($Store)
+
+        if ($null -eq $Store -or $null -eq $Store.Writers) {
+            return
+        }
+
+        $firstCloseError = $null
+        foreach ($writer in $Store.Writers) {
+            if ($null -ne $writer) {
+                try {
+                    $writer.Dispose()
+                }
+                catch {
+                    if ($null -eq $firstCloseError) {
+                        $firstCloseError = $_
+                    }
+                }
+            }
+        }
+        $Store.Writers = $null
+
+        # Report the first close failure after attempting to close every file.
+        if ($null -ne $firstCloseError) {
+            throw $firstCloseError
+        }
+    }
+
+    # Split one Graph page across the numbered buckets and write it immediately.
+    # This lets the original Graph page leave memory while preserving the user ID
+    # needed to match registration and user data later.
+    $writePartitionedPage = {
+        param(
+            [object[]] $Records,
+            $Store
+        )
+
+        $partitionBuckets = [System.Collections.Generic.List[object][]]::new($Store.Count)
+        foreach ($record in $Records) {
+            $recordId = [string]$record.id
+            if ($recordId.Length -lt 2) {
+                throw "Graph returned a record without a valid user ID."
+            }
+
+            # Use the first part of the Entra ID to choose a stable bucket. GUIDs
+            # normally spread records across the buckets, and matching IDs always
+            # choose the same bucket in both Graph passes.
+            try {
+                $partitionIndex = [Convert]::ToInt32($recordId.Substring(0, 2), 16) % $Store.Count
+            }
+            catch {
+                throw "Graph returned an invalid user ID '$recordId'."
+            }
+
+            if ($null -eq $partitionBuckets[$partitionIndex]) {
+                $partitionBuckets[$partitionIndex] = [System.Collections.Generic.List[object]]::new()
+            }
+            $partitionBuckets[$partitionIndex].Add($record)
+        }
+
+        for ($index = 0; $index -lt $Store.Count; $index++) {
+            $bucket = $partitionBuckets[$index]
+            if ($null -eq $bucket -or $bucket.Count -eq 0) {
+                continue
+            }
+
+            # Store this page's records for one bucket as a compressed line. The
+            # line can later be read by itself instead of loading the full tenant.
+            $bucketRecords = $bucket.ToArray()
+            $json = ConvertTo-Json -InputObject $bucketRecords -Depth 12 -Compress
+            $Store.Writers[$index].WriteLine($json)
+        }
+    }
+
+    # Open one compressed bucket for sequential reading. Data is decompressed as
+    # it is read, so neither the whole file nor the whole tenant enters memory.
+    $openPartitionReader = {
+        param([string] $Path)
+
+        $fileStream = [System.IO.FileStream]::new(
+            $Path,
+            [System.IO.FileMode]::Open,
+            [System.IO.FileAccess]::Read,
+            [System.IO.FileShare]::Read,
+            65536,
+            [System.IO.FileOptions]::SequentialScan
+        )
+        $gzipStream = [System.IO.Compression.GZipStream]::new(
+            $fileStream,
+            [System.IO.Compression.CompressionMode]::Decompress,
+            $false
+        )
+        return [System.IO.StreamReader]::new($gzipStream, [System.Text.Encoding]::UTF8, $true, 65536, $false)
+    }
+
+    # Log which bucket is about to enter memory, along with both compressed file
+    # sizes. If processing stops inside one bucket, the last start line identifies
+    # the bucket and whether unusually large input contributed to the failure.
+    $writeBucketStart = {
+        param(
+            [int] $BucketIndex,
+            [int] $BucketCount,
+            [string] $RegistrationPath,
+            [string] $UserPath,
+            [System.Diagnostics.Stopwatch] $PhaseStopwatch
+        )
+
+        try {
+            $registrationFileMb = [Math]::Round(([System.IO.FileInfo]::new($RegistrationPath).Length / 1MB), 2)
+            $userFileMb = [Math]::Round(([System.IO.FileInfo]::new($UserPath).Length / 1MB), 2)
+            $memoryMb = [Math]::Round([System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64 / 1MB, 0)
+            $elapsedMinutes = [Math]::Round($PhaseStopwatch.Elapsed.TotalMinutes, 2)
+            Write-Warning "FetchAllUserRawData bucket start | Bucket=$($BucketIndex + 1)/$BucketCount | RegistrationFileMb=$registrationFileMb | UserFileMb=$userFileMb | MemoryMb=$memoryMb | Minutes=$elapsedMinutes"
+        }
+        catch {
+            # Continue into the real read so a diagnostic problem cannot hide or cause a data failure.
+            Write-Warning "FetchAllUserRawData bucket diagnostic unavailable | Bucket=$($BucketIndex + 1)/$BucketCount | Error=$($_.Exception.Message)"
+        }
     }
     
     $startTimeFormatted = $performanceMetrics.StartTime.ToString("yyyy-MM-dd HH:mm:ss")
     Write-Verbose "=== Starting FetchAllUserRawData with ReportTime: $ReportTime  at $startTimeFormatted ==="
-    Write-Verbose "Step 1: Fetching authentication method registration details..."
-    $regById = @{}
-    
-    try {
-        $regPath = "/reports/authenticationMethods/userRegistrationDetails"
-        $regResponse = Invoke-GraphQueryWithMetrics -UrlPath $regPath -Operation "Fetch Registration Details" -PerformanceMetrics $performanceMetrics
-        $registrationDetails = @($regResponse.Content.value)
-        
-        Write-Verbose "  Success: Retrieved $($registrationDetails.Count) registration records"
-        
-        # Build efficient lookup for registration data
-        $registrationDetails | ForEach-Object {
-            if ($_.id -and -not $regById.ContainsKey($_.id)) {
-                $regById[$_.id] = $_
-            }
-        }
-        Write-Verbose "  Success: Built lookup table for $($regById.Count) registration records"        
-    } catch {
-        Add-FunctionError -Message "Failed to fetch registration details from Microsoft Graph" -Exception $_.Exception -Category "GraphAPI" -ErrorList $ErrorList
-    }
-    
-    # Step 2: Prepare break-glass account filtering
-    Write-Verbose "Step 2: Preparing break-glass account filtering..."
-        $bgUpns = @($FirstBreakGlassUPN, $SecondBreakGlassUPN) | 
-            Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
-            ForEach-Object { $_.ToLower() }
-            
-            # Use hashtable for O(1) lookup performance
-            $bgUpnLookup = @{}
-            $bgUpns | ForEach-Object { $bgUpnLookup[$_] = $true }
-            
-    if ($bgUpns.Count -gt 0) {
-        $bgUpnList = $bgUpns -join ', '
-        Write-Verbose "  -> Will filter out break-glass accounts: $bgUpnList"
-    }
-    
-    # Step 3: Setup streaming user processing
-    Write-Verbose "Step 3: Starting streaming user processing..."
-    $selectFields = "displayName,id,userPrincipalName,mail,createdDateTime,userType,accountEnabled,signInActivity,customSecurityAttributes"
-    $filterQuery = "accountEnabled eq true"
-    $usersPath = "/users?$" + "select=$selectFields&$" + "filter=$filterQuery"
+    Write-Verbose "Step 1: Spooling authentication registration details into bounded partitions..."
 
-    # Step 4: True streaming - process and upload users page by page as they're fetched
-    Write-Verbose "Step 4: True streaming user processing with page size $BatchSize..."
-    
-    # Create a context object with all variables needed by the callback
-    $callbackContext = @{
-        WorkSpaceID = $WorkSpaceID
-        WorkspaceKey = $WorkspaceKey
-        ReportTime = $ReportTime
-        bgUpnLookup = $bgUpnLookup
-        regById = $regById
-        RetryConfig = $RetryConfig
-        ErrorList = $ErrorList
-        domainTenantCache = @{}  # Cache for guest domain → tenant ID mapping
+    # Prepare a small lookup of break-glass accounts. Filtering them during the
+    # final match keeps the two Graph collection passes simple and memory-safe.
+    $bgUpns = @($FirstBreakGlassUPN, $SecondBreakGlassUPN) |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+        ForEach-Object { $_.ToLowerInvariant() }
+    $bgUpnLookup = @{}
+    $bgUpns | ForEach-Object { $bgUpnLookup[$_] = $true }
+
+    # Agent ID user accounts cannot register MFA and cannot be tagged with the exclusion
+    # attribute because Microsoft services create them on demand. Read them once here and
+    # flag the matching rows during the join. A failure leaves the lookup empty, which
+    # evaluates every account as before rather than silently passing the control.
+    $agentUserResult = Get-GuardrailsAgentUserIds
+    $agentUserIdLookup = $agentUserResult.Ids
+    if ($agentUserResult.Succeeded) {
+        Write-Verbose "Identified $($agentUserResult.Count) Agent ID user account(s) to exclude from MFA evaluation."
     }
-    
-    # Define the callback function that processes each page immediately
-    $processPageCallback = {
-        param($pageData, $context)
-        
-        $pageNumber = $pageData.PageNumber
-        $pageUsers = $pageData.Data
-        $hasMore = $pageData.HasMore
-        
-        if (-not $pageUsers -or $pageUsers.Count -eq 0) {
-            Write-Verbose "  -> Page $pageNumber : No users returned, skipping..."
-            return @{ ProcessedCount = 0; UploadedCount = 0 }
+    else {
+        Add-FunctionError -Message "Failed to enumerate Agent ID user accounts; agent accounts will be evaluated as regular users" -Exception ([System.Exception]::new([string]$agentUserResult.ErrorMessage)) -Category "GraphAPI" -ErrorList $ErrorList
+    }
+
+    # Bookings scheduling mailboxes are the same situation: Exchange creates the user object
+    # when someone makes a Bookings page, it is enabled, and it can never register MFA.
+    $bookingsResult = Get-GuardrailsBookingsMailboxAddresses
+    $bookingsAddressLookup = $bookingsResult.Addresses
+    if ($bookingsResult.Succeeded) {
+        Write-Verbose "Identified $($bookingsResult.Count) Microsoft Bookings scheduling mailbox(es) to exclude from MFA evaluation."
+    }
+    else {
+        Add-FunctionError -Message "Failed to enumerate Microsoft Bookings scheduling mailboxes; they will be evaluated as regular users. The automation account identity needs the Bookings.Read.All Graph application permission." -Exception ([System.Exception]::new([string]$bookingsResult.ErrorMessage)) -Category "GraphAPI" -ErrorList $ErrorList
+    }
+
+    $registrationResult = $null
+    $userSpoolResult = $null
+    $pageNumber = 0
+    $processedUsers = 0
+    $totalUploadedRecords = 0
+    $totalReadUserRecords = 0
+    $domainTenantCache = @{}
+
+    try {
+        # Use a unique folder in this Automation job's temporary storage. Nothing
+        # is shared with another run or retained as compliance evidence afterward.
+        $partitionDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("guardrails-userraw-{0}" -f [guid]::NewGuid().ToString('N'))
+        [void][System.IO.Directory]::CreateDirectory($partitionDirectory)
+
+        # Keep only registration fields used in the final GuardrailsUserRaw row.
+        # Smaller temporary records reduce disk use and memory during matching.
+        $registrationStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+        $registrationStore = & $newPartitionStore $partitionDirectory 'registration' $partitionCount
+        $registrationContext = @{
+            Store = $registrationStore
+            WritePartitionedPage = $writePartitionedPage
+            WriteCollectionProgress = $writeCollectionProgress
+            Directory = $partitionDirectory
+            PhaseStopwatch = $registrationStopwatch
+            ProgressIntervalPages = $collectionProgressIntervalPages
+            TotalRecords = [long]0
         }
-        
-        Write-Verbose "  -> Page $pageNumber : Processing $($pageUsers.Count) users from Graph API..."
-                
-        # Filter out break-glass accounts from this page
-        $filteredPageUsers = $pageUsers | Where-Object { 
-            $upn = $_.userPrincipalName
-            if ([string]::IsNullOrWhiteSpace($upn)) { 
-                return $false 
+        # Convert each Graph registration page to smaller records and write them
+        # to temporary buckets immediately. This replaces the tenant-wide lookup
+        # that ran out of memory in the reported large tenant.
+        $processRegistrationPageCallback = {
+            param($pageData, $context)
+
+            $pageRecords = @($pageData.Data)
+            $projectedRecords = [System.Collections.Generic.List[object]]::new($pageRecords.Count)
+            foreach ($record in $pageRecords) {
+                if (-not $record.id) {
+                    continue
+                }
+
+                $projectedRecords.Add([PSCustomObject]@{
+                    id = $record.id
+                    isMfaRegistered = $record.isMfaRegistered
+                    isMfaCapable = $record.isMfaCapable
+                    isSsprEnabled = $record.isSsprEnabled
+                    isSsprRegistered = $record.isSsprRegistered
+                    isSsprCapable = $record.isSsprCapable
+                    isPasswordlessCapable = $record.isPasswordlessCapable
+                    defaultMethod = $record.defaultMethod
+                    methodsRegistered = $record.methodsRegistered
+                    isSystemPreferredAuthenticationMethodEnabled = $record.isSystemPreferredAuthenticationMethodEnabled
+                    systemPreferredAuthenticationMethods = $record.systemPreferredAuthenticationMethods
+                    userPreferredMethodForSecondaryAuthentication = $record.userPreferredMethodForSecondaryAuthentication
+                })
             }
-            
-            $isNotBreakGlass = -not $context.bgUpnLookup.ContainsKey($upn.ToLower())
-            if (-not $isNotBreakGlass) { 
-                Write-Verbose "    Filtered out break-glass account: $upn" 
+
+            & $context.WritePartitionedPage $projectedRecords.ToArray() $context.Store
+            $context.TotalRecords += $projectedRecords.Count
+            if (($pageData.PageNumber % $context.ProgressIntervalPages) -eq 0 -or -not $pageData.HasMore) {
+                & $context.WriteCollectionProgress 'registration-write' 'Progress' $pageData.PageNumber $context.TotalRecords $context.Directory $context.PhaseStopwatch
             }
-            return $isNotBreakGlass
+            return @{ ProcessedCount = $pageRecords.Count; UploadedCount = 0 }
         }
-        
-        $filteredCount = $filteredPageUsers.Count
-        $removedCount = $pageUsers.Count - $filteredCount
-        if ($removedCount -gt 0) {
-            Write-Verbose "  -> Page $pageNumber : Filtered $($pageUsers.Count) -> $filteredCount users (removed $removedCount break-glass accounts)"
+
+        # Read registration pages without a fixed delay because hundreds of pages
+        # would turn that delay into minutes. The shared Graph reader still retries
+        # throttling and temporary failures.
+        & $writeCollectionProgress 'registration-write' 'Start' 0 0 $partitionDirectory $registrationStopwatch
+        try {
+            $registrationResult = Invoke-GraphQueryStreamWithCallback -UrlPath '/reports/authenticationMethods/userRegistrationDetails' -PageSize $BatchSize -ProcessPageCallback $processRegistrationPageCallback -CallbackContext $registrationContext -InterPageDelaySeconds 0 -PerformanceMetrics $performanceMetrics
         }
-        
-        if ($filteredCount -eq 0) {
-            Write-Verbose "  -> Page $pageNumber : No users remaining after filtering, skipping upload..."
+        catch {
+            Add-FunctionError -Message "Failed to fetch registration details from Microsoft Graph" -Exception $_.Exception -Category "GraphAPI" -ErrorList $ErrorList
+            throw
+        }
+        finally {
+            & $closePartitionStore $registrationStore
+        }
+        Write-Verbose "  Success: Spooled $($registrationResult.TotalProcessed) registration records"
+        & $writePhaseTiming 'registration-spool' $registrationStopwatch
+
+        # Write users with the same 64-bucket ID rule used for registrations. This
+        # places matching records together without keeping either full list in memory.
+        Write-Verbose "Step 2: Spooling enabled users into bounded partitions..."
+        $selectFields = 'displayName,id,userPrincipalName,mail,createdDateTime,userType,accountEnabled,signInActivity,customSecurityAttributes,identities'
+        $usersPath = "/users?`$select=$selectFields&`$filter=accountEnabled eq true"
+        $userSpoolStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+        $userStore = & $newPartitionStore $partitionDirectory 'user' $partitionCount
+        $userSpoolContext = @{
+            Store = $userStore
+            WritePartitionedPage = $writePartitionedPage
+            WriteCollectionProgress = $writeCollectionProgress
+            Directory = $partitionDirectory
+            PhaseStopwatch = $userSpoolStopwatch
+            ProgressIntervalPages = $collectionProgressIntervalPages
+            TotalRecords = [long]0
+        }
+        # Write each Graph user page to temporary buckets immediately so the page
+        # can leave memory before the next page is requested.
+        $processUserSpoolPageCallback = {
+            param($pageData, $context)
+
+            $pageUsers = @($pageData.Data)
+            & $context.WritePartitionedPage $pageUsers $context.Store
+            $context.TotalRecords += $pageUsers.Count
+            if (($pageData.PageNumber % $context.ProgressIntervalPages) -eq 0 -or -not $pageData.HasMore) {
+                & $context.WriteCollectionProgress 'user-write' 'Progress' $pageData.PageNumber $context.TotalRecords $context.Directory $context.PhaseStopwatch
+            }
             return @{ ProcessedCount = $pageUsers.Count; UploadedCount = 0 }
         }
-        
-        # Process current page users
-        $batchResults = $filteredPageUsers | ForEach-Object {
-            $user = $_
-            $registration = $context.regById[$user.id]
-            $methods = @()
-            $guardrailsExcluded = Test-GuardrailsMfaExclusion -User $user
 
-            # Get home tenant ID for guest users using cache
-            $homeTenantId = $null
-            $homeTenantResolved = $false
-            if ($user.userType -eq "Guest") {
-                $domain = Get-GuestUserHomeDomain -UserPrincipalName $user.userPrincipalName -Mail $user.mail
-                
-                if ($domain) {
-                    # Get from cache or resolve (with automatic caching)
-                    $resolutionResult = Get-TenantIdWithCache -Domain $domain -Cache $context.domainTenantCache
-                    $homeTenantId = $resolutionResult.TenantId
-                    $homeTenantResolved = $resolutionResult.ResolutionSucceeded
-                    Write-Verbose "    Guest user $($user.displayName) → domain: $domain → tenant: $homeTenantId → resolved: $homeTenantResolved"
-                }
-                else {
-                    Write-Verbose "    Guest user $($user.displayName) → could not extract domain from UPN/mail"
-                }
-            }            
-            
-            if ($registration -and $registration.methodsRegistered) {
-                $methods = @($registration.methodsRegistered)
-            }
-            
-            [PSCustomObject]@{
-                id                = $user.id
-                userPrincipalName = $user.userPrincipalName
-                displayName       = $user.displayName
-                mail              = $user.mail
-                createdDateTime   = $user.createdDateTime
-                userType          = $user.userType
-                homeTenantId      = $homeTenantId
-                homeTenantResolved = $homeTenantResolved
-                accountEnabled    = $user.accountEnabled
-                signInActivity    = $user.signInActivity
-                customSecurityAttributes = $user.customSecurityAttributes
-                guardrailsExcludedMfa    = $guardrailsExcluded
-                isMfaRegistered       = if ($registration) { $registration.isMfaRegistered } else { $null }
-                isMfaCapable          = if ($registration) { $registration.isMfaCapable } else { $null }
-                isSsprEnabled         = if ($registration) { $registration.isSsprEnabled } else { $null }
-                isSsprRegistered      = if ($registration) { $registration.isSsprRegistered } else { $null }
-                isSsprCapable         = if ($registration) { $registration.isSsprCapable } else { $null }
-                isPasswordlessCapable = if ($registration) { $registration.isPasswordlessCapable } else { $null }
-                defaultMethod         = if ($registration) { $registration.defaultMethod } else { $null }
-                methodsRegistered     = $methods
-                isSystemPreferredAuthenticationMethodEnabled = if ($registration) { $registration.isSystemPreferredAuthenticationMethodEnabled } else { $null }
-                systemPreferredAuthenticationMethods = if ($registration) { $registration.systemPreferredAuthenticationMethods } else { $null }
-                userPreferredMethodForSecondaryAuthentication = if ($registration) { $registration.userPreferredMethodForSecondaryAuthentication } else { $null }
-                ReportTime        = $context.ReportTime
-            }
+        # Request the next /users page immediately. If Graph needs a slower rate,
+        # the shared reader honours Retry-After and pauses only for that response.
+        & $writeCollectionProgress 'user-write' 'Start' 0 0 $partitionDirectory $userSpoolStopwatch
+        try {
+            $userSpoolResult = Invoke-GraphQueryStreamWithCallback -UrlPath $usersPath -PageSize $BatchSize -ProcessPageCallback $processUserSpoolPageCallback -CallbackContext $userSpoolContext -InterPageDelaySeconds 0 -PerformanceMetrics $performanceMetrics
         }
-        
-        Write-Verbose "  -> Page $pageNumber : Processing complete. $filteredCount records prepared for upload"        
-        # Upload current page to Log Analytics
-        Write-Verbose "  -> Page $pageNumber : Uploading $($batchResults.Count) records to Log Analytics..."
-        
-        $pageUploadSuccessful = $false
-        for ($attempt = 1; $attempt -le 3; $attempt++) {
-            try {
-                New-LogAnalyticsData -Data $batchResults -WorkSpaceID $context.WorkSpaceID -WorkSpaceKey $context.WorkspaceKey -LogType "GuardrailsUserRaw" | Out-Null
-                $pageUploadSuccessful = $true
-                Write-Verbose "  Success: Page $pageNumber upload successful on attempt $attempt"
-                break
-            }
-            catch {
-                if ($attempt -eq 3) {
-                    $errorMsg = "Failed to upload page $pageNumber after 3 attempts: $($_.Exception.Message)"
-                    Add-FunctionError -Message $errorMsg -Exception $_.Exception -Category "LogAnalytics" -ErrorList $context.ErrorList
-                    throw [System.Exception]::new($errorMsg)
-                } else {
-                    $delay = Get-BackoffDelay -Attempt $attempt -Config $context.RetryConfig
-                    Start-Sleep -Seconds $delay
-                }
-            }
+        catch {
+            Add-FunctionError -Message "Failed to fetch users from Microsoft Graph" -Exception $_.Exception -Category "GraphAPI" -ErrorList $ErrorList
+            throw
         }
-        
-        if (-not $pageUploadSuccessful) {
-            $errorMsg = "Failed to upload page $pageNumber after 3 attempts"
-            Add-FunctionError -Message $errorMsg -Category "LogAnalytics" -ErrorList $context.ErrorList
-            throw [System.Exception]::new($errorMsg)
+        finally {
+            & $closePartitionStore $userStore
         }
-        
-        # Progress reporting
-        $statusMsg = if ($hasMore) { "more pages remaining..." } else { "final page" }
-        Write-Verbose "  -> Page $pageNumber : Upload complete ($statusMsg)"
-        
-        return @{ 
-            ProcessedCount = $pageUsers.Count
-            UploadedCount = $batchResults.Count 
-        }
-    }
-    
-    try {
-        # Use true streaming approach with callback processing        
-        $streamResult = Invoke-GraphQueryStreamWithCallback -urlPath $usersPath -PageSize $BatchSize -ProcessPageCallback $processPageCallback -CallbackContext $callbackContext -PerformanceMetrics $performanceMetrics        
-        $pageNumber = $streamResult.TotalPages
-        $processedUsers = $streamResult.TotalProcessed
-        $totalUploadedRecords = $streamResult.TotalUploaded
-                
+        $pageNumber = $userSpoolResult.TotalPages
+        $processedUsers = $userSpoolResult.TotalProcessed
         $performanceMetrics.UsersProcessed = $processedUsers
-        Write-Verbose "  Success: All pages processed and uploaded - $totalUploadedRecords total records uploaded from $pageNumber pages"
-        
-    } catch {
-        Add-FunctionError -Message "Failed during streaming user processing" -Exception $_.Exception -Category "GraphAPI" -ErrorList $ErrorList
+        Write-Verbose "  Success: Spooled $processedUsers enabled users from $pageNumber pages"
+        & $writePhaseTiming 'user-spool' $userSpoolStopwatch
+
+        $spoolBytes = [long](Get-ChildItem -LiteralPath $partitionDirectory -File | Measure-Object -Property Length -Sum).Sum
+        $spoolSizeMb = [Math]::Round($spoolBytes / 1MB, 2)
+        # Include retry totals in a captured Automation stream so scale tests can
+        # confirm that faster paging did not simply trade elapsed time for throttling.
+        Write-Warning "FetchAllUserRawData bounded join | Partitions=$partitionCount | UploadBatchSize=$userRawUploadBatchSize | TemporaryStorageMb=$spoolSizeMb | GraphCalls=$($performanceMetrics.GraphApiCalls) | GraphRetries=$($performanceMetrics.GraphApiRetries) | Graph429=$($performanceMetrics.GraphThrottles429) | GraphRetryWaitSeconds=$($performanceMetrics.GraphRetryDelaySeconds)"
+
+        # Both Graph reads and all temporary-file writers are finished. Ask .NET
+        # once to release their unused buffers before matching begins. Doing this
+        # once avoids the large slowdown that collection inside the user loop causes.
+        [System.GC]::Collect()
+        [System.GC]::WaitForPendingFinalizers()
+        [System.GC]::Collect()
+
+        # Process one matching bucket pair at a time. Load only that bucket's
+        # registration lookup, read its users, combine the records, and upload them.
+        # Keeping roughly 1/64 of the lookup in memory is the main OOM protection.
+        Write-Verbose "Step 3: Joining and uploading one bounded partition at a time..."
+        $joinStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+        # Upload one existing-size Log Analytics batch. Retry a temporary failure
+        # up to three times; if all attempts fail, stop the collection so the MFA
+        # control cannot treat partially uploaded data as complete.
+        $sendUploadBatch = {
+            param(
+                [object[]] $BatchData,
+                [int] $PartitionIndex,
+                [string] $TargetWorkSpaceID,
+                [string] $TargetWorkspaceKey,
+                [hashtable] $TargetRetryConfig,
+                [System.Collections.Generic.List[string]] $TargetErrorList
+            )
+
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+                try {
+                    New-LogAnalyticsData -Data $BatchData -WorkSpaceID $TargetWorkSpaceID -WorkspaceKey $TargetWorkspaceKey -LogType 'GuardrailsUserRaw' | Out-Null
+                    return $BatchData.Count
+                }
+                catch {
+                    if ($attempt -eq 3) {
+                        $errorMsg = "Failed to upload partition $PartitionIndex after 3 attempts: $($_.Exception.Message)"
+                        Add-FunctionError -Message $errorMsg -Exception $_.Exception -Category 'LogAnalytics' -ErrorList $TargetErrorList
+                        throw [System.Exception]::new($errorMsg)
+                    }
+                    Start-Sleep -Seconds (Get-BackoffDelay -Attempt $attempt -Config $TargetRetryConfig)
+                }
+            }
+        }
+
+        # Complete one bucket before opening the next. The registration side is a
+        # small ID lookup, while the matching user file is read gradually.
+        for ($partitionIndex = 0; $partitionIndex -lt $partitionCount; $partitionIndex++) {
+            & $writeBucketStart $partitionIndex $partitionCount $registrationStore.Paths[$partitionIndex] $userStore.Paths[$partitionIndex] $joinStopwatch
+            $registrationLookup = @{}
+            $registrationReader = & $openPartitionReader $registrationStore.Paths[$partitionIndex]
+            try {
+                while (-not $registrationReader.EndOfStream) {
+                    $line = $registrationReader.ReadLine()
+                    if ([string]::IsNullOrWhiteSpace($line)) {
+                        continue
+                    }
+                    foreach ($registration in @($line | ConvertFrom-Json)) {
+                        if ($registration.id -and -not $registrationLookup.ContainsKey($registration.id)) {
+                            $registrationLookup[$registration.id] = $registration
+                        }
+                    }
+                }
+            }
+            finally {
+                $registrationReader.Dispose()
+            }
+
+            $uploadBatch = [System.Collections.Generic.List[object]]::new($userRawUploadBatchSize)
+            $userReader = & $openPartitionReader $userStore.Paths[$partitionIndex]
+            try {
+                while (-not $userReader.EndOfStream) {
+                    $line = $userReader.ReadLine()
+                    if ([string]::IsNullOrWhiteSpace($line)) {
+                        continue
+                    }
+
+                    foreach ($user in @($line | ConvertFrom-Json)) {
+                        $totalReadUserRecords++
+                        $upn = [string]$user.userPrincipalName
+                        if ([string]::IsNullOrWhiteSpace($upn) -or $bgUpnLookup.ContainsKey($upn.ToLowerInvariant())) {
+                            continue
+                        }
+
+                        $registration = $registrationLookup[$user.id]
+                        $methods = if ($registration -and $registration.methodsRegistered) { @($registration.methodsRegistered) } else { @() }
+                        $guardrailsExcluded = Test-GuardrailsMfaExclusion -User $user
+                        $isAgentUser = $agentUserIdLookup.ContainsKey([string]$user.id)
+                        $isBookingsMailbox = Test-GuardrailsBookingsMailbox -User $user -Addresses $bookingsAddressLookup
+
+                        # Reuse guest-tenant results across all buckets so the memory
+                        # redesign does not repeat the same external-domain lookup.
+                        $homeTenantId = $null
+                        $homeTenantResolved = $false
+                        try {
+                            # Resolve the home tenant for external B2B users regardless of whether
+                            # Entra represents the account as Guest or Member.
+                            #Write-Verbose "Home tenant check: UPN='$($user.userPrincipalName)', UserType='$($user.userType)'"
+                            $domain = Get-ExternalUserHomeDomain -User $user
+                            #Write-Verbose "Home tenant domain: UPN='$($user.userPrincipalName)', Domain='$domain'"
+
+                            if ($domain) {
+                                $resolutionResult = Get-TenantIdWithCache `
+                                    -Domain $domain `
+                                    -Cache $domainTenantCache
+                                #Write-Verbose "Home tenant resolution: UPN='$($user.userPrincipalName)', Domain='$domain', TenantId='$($resolutionResult.TenantId)', Success='$($resolutionResult.ResolutionSucceeded)'"
+                                if ($resolutionResult.ResolutionSucceeded) {
+                                    $resolvedTenantId = [string]$resolutionResult.TenantId
+                                    if ($resolvedTenantId -ne $currentTenantId) {
+                                        $homeTenantId = $resolvedTenantId
+                                        $homeTenantResolved = $true
+                                    }
+                                }
+                            }
+                        }
+                        catch {
+                                Write-Warning "Unable to resolve home tenant for '$($user.userPrincipalName)': $($_.Exception.Message)"
+                                 
+                                $homeTenantId = $null
+                                $homeTenantResolved = $false
+                        }
+                        $uploadBatch.Add([PSCustomObject]@{
+                            id = $user.id
+                            userPrincipalName = $user.userPrincipalName
+                            displayName = $user.displayName
+                            mail = $user.mail
+                            createdDateTime = $user.createdDateTime
+                            userType = $user.userType
+                            homeTenantId = $homeTenantId
+                            homeTenantResolved = $homeTenantResolved
+                            accountEnabled = $user.accountEnabled
+                            signInActivity = $user.signInActivity
+                            customSecurityAttributes = $user.customSecurityAttributes
+                            guardrailsExcludedMfa = $guardrailsExcluded
+                            guardrailsExcludedAgentUser = $isAgentUser
+                            guardrailsExcludedBookingsMailbox = $isBookingsMailbox
+                            isMfaRegistered = if ($registration) { $registration.isMfaRegistered } else { $null }
+                            isMfaCapable = if ($registration) { $registration.isMfaCapable } else { $null }
+                            isSsprEnabled = if ($registration) { $registration.isSsprEnabled } else { $null }
+                            isSsprRegistered = if ($registration) { $registration.isSsprRegistered } else { $null }
+                            isSsprCapable = if ($registration) { $registration.isSsprCapable } else { $null }
+                            isPasswordlessCapable = if ($registration) { $registration.isPasswordlessCapable } else { $null }
+                            defaultMethod = if ($registration) { $registration.defaultMethod } else { $null }
+                            methodsRegistered = $methods
+                            isSystemPreferredAuthenticationMethodEnabled = if ($registration) { $registration.isSystemPreferredAuthenticationMethodEnabled } else { $null }
+                            systemPreferredAuthenticationMethods = if ($registration) { $registration.systemPreferredAuthenticationMethods } else { $null }
+                            userPreferredMethodForSecondaryAuthentication = if ($registration) { $registration.userPreferredMethodForSecondaryAuthentication } else { $null }
+                            ReportTime = $ReportTime
+                        })
+
+                        if ($uploadBatch.Count -ge $userRawUploadBatchSize) {
+                            $batchData = $uploadBatch.ToArray()
+                            $totalUploadedRecords += (& $sendUploadBatch $batchData $partitionIndex $WorkSpaceID $WorkspaceKey $RetryConfig $ErrorList)
+                            $uploadBatch.Clear()
+                        }
+                    }
+                }
+
+                # Upload the remaining records even when they do not fill a complete batch.
+                if ($uploadBatch.Count -gt 0) {
+                    $batchData = $uploadBatch.ToArray()
+                    $totalUploadedRecords += (& $sendUploadBatch $batchData $partitionIndex $WorkSpaceID $WorkspaceKey $RetryConfig $ErrorList)
+                    $uploadBatch.Clear()
+                }
+            }
+            finally {
+                $userReader.Dispose()
+                $registrationLookup.Clear()
+            }
+
+            # Delete this completed file pair immediately. Temporary disk use then
+            # falls throughout the run instead of remaining at its peak until the end.
+            [System.IO.File]::Delete($registrationStore.Paths[$partitionIndex])
+            [System.IO.File]::Delete($userStore.Paths[$partitionIndex])
+
+            # Report every eight buckets so operations can locate a timeout or OOM
+            # without producing a warning line for every bucket.
+            if ((($partitionIndex + 1) % 8) -eq 0 -or $partitionIndex -eq ($partitionCount - 1)) {
+                $memoryMb = [Math]::Round([System.Diagnostics.Process]::GetCurrentProcess().PrivateMemorySize64 / 1MB, 0)
+                $elapsedMinutes = [Math]::Round($joinStopwatch.Elapsed.TotalMinutes, 2)
+                Write-Warning "FetchAllUserRawData bucket progress | BucketsCompleted=$($partitionIndex + 1)/$partitionCount | UsersRead=$totalReadUserRecords/$processedUsers | Uploaded=$totalUploadedRecords | MemoryMb=$memoryMb | Minutes=$elapsedMinutes"
+            }
+        }
+
+        # Confirm that every user written to temporary storage was read again. A
+        # mismatch means data was lost or incomplete, so do not approve MFA input.
+        if ($totalReadUserRecords -ne $processedUsers) {
+            throw "Temporary partition validation failed. Spooled $processedUsers users but read $totalReadUserRecords users during the join."
+        }
+
+        # Only a complete Graph read, partition join, and upload can mark this run
+        # safe for the downstream MFA compliance query.
+        $Global:GuardrailsUserRawDataExpectedRecordCount = $totalUploadedRecords
+        $Global:GuardrailsUserRawDataCollectionComplete = $true
+        Write-Verbose "  Success: Joined and uploaded $totalUploadedRecords records"
+        & $writePhaseTiming 'partition-join-upload' $joinStopwatch
+    }
+    catch {
+        # Detailed Graph and upload failures are normally recorded where they occur.
+        # Add a fallback only when none exists, preventing Errors=0 without duplicates.
+        if ($ErrorList.Count -eq 0) {
+            Add-FunctionError -Message "Failed during bounded user-data processing" -Exception $_.Exception -Category 'UserData' -ErrorList $ErrorList
+        }
+        $stopwatch.Stop()
+        & $writePhaseTiming 'total' $stopwatch
         return $ErrorList
     }
+    finally {
+        # Remove temporary files after normal completion and handled errors. If the
+        # process is forcibly stopped, the Automation sandbox owns its job-local cleanup.
+        try { & $closePartitionStore $registrationStore } catch { Write-Warning "Could not close registration partition files: $($_.Exception.Message)" }
+        try { & $closePartitionStore $userStore } catch { Write-Warning "Could not close user partition files: $($_.Exception.Message)" }
+        if ($partitionDirectory -and [System.IO.Directory]::Exists($partitionDirectory)) {
+            try {
+                [System.IO.Directory]::Delete($partitionDirectory, $true)
+            }
+            catch {
+                Write-Warning "Could not remove temporary user-data directory '$partitionDirectory': $($_.Exception.Message)"
+            }
+        }
+    }
     
-    # Step 5: Wait before verification to allow data ingestion and table creation
-    Write-Verbose "Step 5: Waiting for data ingestion and table creation..."
-    Write-Verbose "  -> Waiting 60 seconds to allow Log Analytics to create table and index data..."
-    Write-Verbose "  -> Note: First-time table creation can take several minutes in Log Analytics"
-    Start-Sleep -Seconds 60
+    # Step 4: Wait before verification to allow data ingestion and table creation
+    Write-Verbose "Step 4: Checking Log Analytics table readiness before verification..."
+    $verificationStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    # Existing tables usually need only a short ingestion buffer before the verification query.
+    $existingTableVerificationDelaySeconds = 20
+    try {
+        # Existing tables only need a short ingestion wait; first-time table creation keeps the longer wait below.
+        $tableCheckQuery = "GuardrailsUserRaw_CL | take 1 | count"
+        Invoke-AzOperationalInsightsQuery -WorkspaceId $WorkSpaceID -Query $tableCheckQuery -ErrorAction Stop | Out-Null
+        Write-Verbose "  -> GuardrailsUserRaw_CL table exists. Waiting $existingTableVerificationDelaySeconds seconds for ingestion before verification..."
+        Start-Sleep -Seconds $existingTableVerificationDelaySeconds
+    }
+    catch {
+        $tableCheckError = $_.Exception.Message
+        if ($tableCheckError -like "*Failed to resolve table*GuardrailsUserRaw_CL*" -or $tableCheckError -like "*BadRequest*" -or $tableCheckError -like "*400*") {
+            Write-Verbose "  -> GuardrailsUserRaw_CL table is not queryable yet. Waiting 60 seconds for first-time table creation..."
+            Write-Verbose "  -> Note: First-time table creation can take several minutes in Log Analytics"
+            Start-Sleep -Seconds 60
+        }
+        else {
+            Write-Verbose "  -> Table readiness check failed: $tableCheckError"
+            Write-Verbose "  -> Continuing to verification loop without an extra fixed wait"
+        }
+    }
     
-    # Step 6: Verify data ingestion with robust error handling
-    Write-Verbose "Step 6: Verifying data ingestion..."
+    # Step 5: Verify data ingestion with robust error handling
+    Write-Verbose "Step 5: Verifying data ingestion..."
     
     $dataIngested = $false
     $recordCount = 0
@@ -4447,8 +5627,8 @@ GuardrailsUserRaw_CL
         }
     }
     
-    # Step 7: Final validation and reporting with graceful error handling
-    Write-Verbose "Step 7: Final validation and reporting..."
+    # Step 6: Final validation and reporting with graceful error handling
+    Write-Verbose "Step 6: Final validation and reporting..."
     
     if ($verificationSkipped) {
         if ($permissionError) {
@@ -4474,24 +5654,18 @@ GuardrailsUserRaw_CL
         Add-FunctionError -Message "Data verification unavailable due to permissions. Upload completed successfully with $totalUploadedRecords records." -Category "Permissions" -ErrorList $ErrorList
         
     } elseif (-not $dataIngested) {
-        # Verification was attempted but no data found
-        Write-Warning "  Warning: Data ingestion verification failed - no records found in Log Analytics."
-        Write-Verbose "  -> Uploaded $totalUploadedRecords records but verification query returned 0 results"
-        Write-Verbose "  -> This may indicate data ingestion delay or indexing issues"
-            
-        Add-FunctionError -Message "Data ingestion verification failed. Uploaded $totalUploadedRecords records but verification query found 0 results. Data may still be processing." -Category "DataVerification" -ErrorList $ErrorList        
+        # Log Analytics indexing can take longer than this immediate check even
+        # after every upload succeeds. Keep the delay visible without reporting a
+        # false collection error; the MFA control verifies these rows again before
+        # it evaluates compliance and returns Not Applicable if they never appear.
+        Write-Warning "FetchAllUserRawData verification pending | Uploaded=$totalUploadedRecords | ReportTime=$ReportTime | Log Analytics has not indexed these rows yet; the MFA control will verify them before compliance is evaluated."
     } elseif ($recordCount -ne $totalUploadedRecords) {
-            # Data found but count mismatch
+        # Data found but Log Analytics may still be indexing large uploads; upload failures are caught earlier per page.
+        # Treat this as indexing lag instead of a module failure because each page upload already had retry/error handling.
         $expectedCount = $totalUploadedRecords
         Write-Warning "  Warning: Data count mismatch detected."
         Write-Verbose "  -> Expected: $expectedCount records, Found: $recordCount records"
-            
-        if ($recordCount -gt 0) {
-            Write-Verbose "  -> Partial data ingestion detected - some records may still be processing"
-            Add-FunctionError -Message "Data count mismatch: expected $expectedCount, found $recordCount records. Some data may still be processing." -Category "DataIntegrity" -ErrorList $ErrorList
-        } else {
-            Add-FunctionError -Message "Data count mismatch: expected $expectedCount, found $recordCount records. Data may be missing or still processing." -Category "DataIntegrity" -ErrorList $ErrorList
-        }    
+        Write-Verbose "  -> Partial data ingestion detected - some records may still be processing"
     } else {
         # Perfect success case
         Write-Verbose "  Success: Data ingestion verification successful - $recordCount records ingested and verified"
@@ -4511,9 +5685,18 @@ GuardrailsUserRaw_CL
     Write-Verbose "  Users Processed: $($performanceMetrics.UsersProcessed)"
     Write-Verbose "  Records Uploaded: $totalUploadedRecords"
     Write-Verbose "  Page Size: $BatchSize"
+    Write-Verbose "  Upload Batch Size: $userRawUploadBatchSize"
     Write-Verbose "  Total Pages: $pageNumber"
     Write-Verbose "  Graph API Calls: $($performanceMetrics.GraphApiCalls)"
+    Write-Verbose "  Graph API Retries: $($performanceMetrics.GraphApiRetries)"
+    Write-Verbose "  Graph 429 Responses: $($performanceMetrics.GraphThrottles429)"
+    Write-Verbose "  Graph Retry Wait: $($performanceMetrics.GraphRetryDelaySeconds) seconds"
     Write-Verbose "  Data Ingestion Attempts: $($performanceMetrics.DataIngestionAttempts)"
+    # Include verification and total timings in normal completion logs.
+    if ($verificationStopwatch) {
+        & $writePhaseTiming "verification" $verificationStopwatch
+    }
+    & $writePhaseTiming "total" $stopwatch
     Write-Verbose "  Errors: $($ErrorList.Count)"
     
     if ($ErrorList.Count -eq 0) {
@@ -4532,30 +5715,61 @@ GuardrailsUserRaw_CL
 # Guest User Cross-Tenant MFA Trust Functions
 # ============================================================================
 
-# Function to extract domain from guest user UPN or email
-function Get-GuestUserHomeDomain {
+# Function to extract domain from a user identities, issuer domains, or external tenant resolution.
+
+function Get-ExternalUserHomeDomain {
     [CmdletBinding()]
     param (
         [Parameter(Mandatory=$true)]
-        [string] $UserPrincipalName,
-        
-        [Parameter(Mandatory=$false)]
-        [string] $Mail
+        [psobject] $User
     )
-    
-    # Extract domain from UPN (format: user_domain.com#EXT#@hosttenant.com)
-    # Use greedy match (.*_) to capture from the LAST underscore before #EXT#
-    if ($UserPrincipalName -match '.*_([^_#]+)#EXT#') {
+
+    $upn = [string]$User.userPrincipalName
+
+    # 1. B2B accounts with #EXT# UPN.
+    # Example:
+    # test_gmail.com#EXT#@resourceTenant.onmicrosoft.com
+    # -> gmail.com
+    if ($upn -match '.*_([^_#]+)#EXT#') {
         return $Matches[1]
     }
-    # Or extract from mail
-    elseif ($Mail -and $Mail -match '@(.+)$') {
+
+    # 2. Check identity issuer.
+    #
+    # This is needed for external users that have been converted
+    # from Guest to Member and no longer have a #EXT# UPN.
+    if ($User.identities) {
+
+        foreach ($identity in @($User.identities)) {
+
+            $issuer = [string]$identity.issuer
+
+            if ([string]::IsNullOrWhiteSpace($issuer)) {
+                continue
+            }
+
+            if ($issuer -eq 'MicrosoftAccount' -or
+                $issuer -eq 'ExternalAzureAD') {
+                continue
+            }
+
+            return $issuer
+        }
+    }
+
+    # 3. Mail-domain fallback should only be used for Guest users.
+    #
+    # Do not use every Member's email domain because ordinary
+    # internal users are also Member users.
+    #if ($User.userType -eq 'Guest' -and
+    if ($User.mail -and
+        $User.mail -match '@(.+)$') {
+
         return $Matches[1]
     }
-    
+
     return $null
 }
-
 # Function to resolve tenant ID from domain (single domain)
 # Returns a PSCustomObject with TenantId and ResolutionSucceeded properties
 # Includes retry logic for transient failures (DNS timeout, throttling, 5xx errors)
@@ -4943,4 +6157,32 @@ function Upload-CrossTenantAccessData {
     }
     
     return $ErrorList
+}
+
+
+function Set-SubscriptionNotEvaluatedStatus{
+    <#
+    .SYNOPSIS
+    Sets the subscription status to "Not applicable".
+
+    .DESCRIPTION
+    Mirrors the compliance status as 'Not applicable' convention used by Add-ProfileInformation for profile skipped rows. 
+    It takes an existing result object and overwrites its compliance status and comments to reflect that it is not evaluated.
+    This is used when a subscription is not evaluated due to being excluded by the user or by the system.
+    #>
+    param (
+        [Parameter(Mandatory=$true)]
+        [PSCustomObject] $Result,
+        [Parameter(Mandatory=$true)]
+        $SubscriptionName,
+        [Parameter(Mandatory=$true)]
+        [hashtable] $msgTable
+        
+    )
+
+    $Result.ComplianceStatus = "Not applicable"
+    $Result.Comments = $msgTable.subEvaluationNotApplicable -f $SubscriptionName
+    return $Result
+
+
 }

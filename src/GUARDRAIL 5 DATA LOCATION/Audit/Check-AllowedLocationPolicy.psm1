@@ -104,10 +104,28 @@ function Check-PolicyStatus {
         $CloudUsageProfiles = "3",
         [string] $ModuleProfiles,
         [switch] $EnableMultiCloudProfiles, # default to false
-        [hashtable] $ComplianceCache = @{}
+        [hashtable] $ComplianceCache = @{},
+        [System.Object] $skippedObjList = @()
     )
 
     [PSCustomObject] $tempObjectList = New-Object System.Collections.ArrayList
+
+    foreach ($skippedObj in $skippedObjList){
+        $notEvaluatedResult = [PSCustomObject]@{
+            Type = [string]$objType
+            Id = [string]$skippedObj.Id
+            SubscriptionName = [string]$skippedObj.Name
+            ComplianceStatus = $false
+            Comments = ''
+            ItemName = [string]$ItemName
+            itsgcode = [string]$itsgcode
+            ControlName = [string]$ControlName
+            ReportTime = [string]$ReportTime
+        }
+        $notEvaluatedResult = Set-SubscriptionNotEvaluatedStatus -Result $notEvaluatedResult -SubscriptionName $skippedObj.Name -msgTable $msgTable
+        $tempObjectList.Add($notEvaluatedResult) | Out-Null
+    }
+
     $TotalInitResources = 0
     $TotalPolicyResources = 0
     $InitNonCompliantResources = 0
@@ -135,8 +153,14 @@ function Check-PolicyStatus {
             Write-Error "Error: Failed to retrieve policy or initiative assignments for scope '$($tempId)'--verify your permissions and the installion of the Az.Resources module; returned error message: $_" 
         }
 
+        # Az 15 returns assignment fields directly. Its generated model uses the singular names
+        # `NotScope` and `Parameter`, even though those fields can contain multiple values.
+        # When no exclusions exist, NotScope is null. Filter that null before counting because
+        # PowerShell otherwise wraps it as a one-item array and incorrectly reports an exclusion.
+        $policyHasExcludedScopes = @($AssignedPolicyList.NotScope | Where-Object { $null -ne $_ }).Count -gt 0
+        $initiativeHasExcludedScopes = @($AssignedInitiatives.NotScope | Where-Object { $null -ne $_ }).Count -gt 0
         If (($null -eq $AssignedPolicyList -and ($null -eq $AssignedInitiatives -or $AssignedInitiatives -eq "N/A")) -or `
-            ((-not ([string]::IsNullOrEmpty(($AssignedPolicyList.Properties.NotScopesScope)))) -or (-not ([string]::IsNullOrEmpty(($AssignedInitiatives.Properties.NotScopesScope))))))
+            $policyHasExcludedScopes -or $initiativeHasExcludedScopes)
         {
             $Comment=$($msgTable.policyNotAssigned -f $objType)
             $ComplianceStatus=$false
@@ -149,7 +173,7 @@ function Check-PolicyStatus {
             if ($null -ne $AssignedPolicyList){
                 if (!([string]::IsNullOrEmpty($AllowedLocations)))
                 {
-                    $AssignedLocations = $AssignedPolicyList.Properties.Parameters.listOfAllowedLocations.value # gets currently assigned locations
+                    $AssignedLocations = $AssignedPolicyList.Parameter.listOfAllowedLocations.value # gets currently assigned locations
                     foreach ($AssignedLocation in $AssignedLocations) {
                         if ( $AssignedLocation -notin $AllowedLocations) {
                             $ComplianceStatus=$false
@@ -162,7 +186,7 @@ function Check-PolicyStatus {
             if ($null -ne $AssignedInitiatives -and $AssignedInitiatives -ne "N/A"){
                 if (!([string]::IsNullOrEmpty($AllowedLocations)))
                 {
-                    $AssignedLocations = $AssignedInitiatives.Properties.Parameters.listOfAllowedLocations.value # gets currently assigned locations
+                    $AssignedLocations = $AssignedInitiatives.Parameter.listOfAllowedLocations.value # gets currently assigned locations
                     foreach ($AssignedLocation in $AssignedLocations) {
                         if ( $AssignedLocation -notin $AllowedLocations) {
                             $ComplianceStatus=$false
@@ -349,7 +373,10 @@ function Verify-AllowedLocationPolicy {
     }
     #Check Subscriptions
     try {
-        $objs = Get-AzSubscription -ErrorAction Stop | Where-Object {$_.State -eq "Enabled"} 
+        # $objs = Get-AzSubscription -ErrorAction Stop | Where-Object {$_.State -eq "Enabled"}
+        $allObjs = Get-AzSubscription -ErrorAction Stop
+        $objs = @($allObjs | Where-Object {$_.State -eq "Enabled"})
+        $skippedObjs = @($allObjs | Where-Object {$_.State -ne "Enabled"})
     }
     catch {
         $Errorlist.Add("Failed to execute the 'Get-AzSubscription' command--verify your permissions and the installion of the Az.Resources module; returned error message: $_" )
@@ -375,9 +402,9 @@ function Verify-AllowedLocationPolicy {
         $ErrorActionPreference = 'Stop'
         $type = "subscription"
         if ($EnableMultiCloudProfiles) {
-            $ObjectList+=Check-PolicyStatus -AllowedLocations $AllowedLocations -objList $objs -objType $type -PolicyID $PolicyID -InitiativeID $InitiativeID -itsgcode $itsgcode -ReportTime $ReportTime -ItemName $ItemName -msgTable $msgTable -ControlName $ControlName -CloudUsageProfiles $CloudUsageProfiles -ModuleProfiles $ModuleProfiles -EnableMultiCloudProfiles -ComplianceCache $ComplianceCache
+            $ObjectList+=Check-PolicyStatus -AllowedLocations $AllowedLocations -objList $objs -objType $type -PolicyID $PolicyID -InitiativeID $InitiativeID -itsgcode $itsgcode -ReportTime $ReportTime -ItemName $ItemName -msgTable $msgTable -ControlName $ControlName -CloudUsageProfiles $CloudUsageProfiles -ModuleProfiles $ModuleProfiles -EnableMultiCloudProfiles -ComplianceCache $ComplianceCache -skippedObjList $skippedObjs
         } else {
-            $ObjectList+=Check-PolicyStatus -AllowedLocations $AllowedLocations -objList $objs -objType $type -PolicyID $PolicyID -InitiativeID $InitiativeID -itsgcode $itsgcode -ReportTime $ReportTime -ItemName $ItemName -msgTable $msgTable -ControlName $ControlName -CloudUsageProfiles $CloudUsageProfiles -ModuleProfiles $ModuleProfiles -ComplianceCache $ComplianceCache
+            $ObjectList+=Check-PolicyStatus -AllowedLocations $AllowedLocations -objList $objs -objType $type -PolicyID $PolicyID -InitiativeID $InitiativeID -itsgcode $itsgcode -ReportTime $ReportTime -ItemName $ItemName -msgTable $msgTable -ControlName $ControlName -CloudUsageProfiles $CloudUsageProfiles -ModuleProfiles $ModuleProfiles -ComplianceCache $ComplianceCache -skippedObjList $skippedObjs
         }
     }
     catch {

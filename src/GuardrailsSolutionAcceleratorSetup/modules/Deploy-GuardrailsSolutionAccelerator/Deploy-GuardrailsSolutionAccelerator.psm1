@@ -1,3 +1,4 @@
+Import-Module "$PSScriptRoot/../Manage-GSATags/Manage-GSATags.psd1"
 # import sub-modules
 Import-Module ((Split-Path $PSScriptRoot -Parent) + "\Confirm-GSAConfigurationParameters\Confirm-GSAConfigurationParameters.psd1")
 Import-Module ((Split-Path $PSScriptRoot -Parent) + "\Confirm-GSAPrerequisites\Confirm-GSAPrerequisites.psd1")
@@ -9,6 +10,10 @@ Import-Module ((Split-Path $PSScriptRoot -Parent) + "\Deploy-GSACentralizedRepor
 Import-Module ((Split-Path $PSScriptRoot -Parent) + "\Deploy-GSACentralizedReportingProviderComponents\Deploy-GSACentralizedReportingProviderComponents.psd1")
 Import-Module ((Split-Path $PSScriptRoot -Parent) + "\Update-GSACoreResources\Update-GSACoreResources.psd1")
 Import-Module ((Split-Path $PSScriptRoot -Parent) + "\Update-GSAAutomationRunbooks\Update-GSAAutomationRunbooks.psd1")
+# The deployment flow uses this helper to validate the named PowerShell 7.6 environment before updates and runbook starts.
+Import-Module ((Split-Path $PSScriptRoot -Parent) + "\Manage-GSAAutomationRuntime\Manage-GSAAutomationRuntime.psd1")
+# Used by -removeExistingDeployment to tear down a previous installation before a fresh deployment.
+Import-Module ((Split-Path $PSScriptRoot -Parent) + "\Remove-GSAExistingDeployment\Remove-GSAExistingDeployment.psd1")
 
 Function Invoke-GSARunbooks {
     param (
@@ -32,12 +37,91 @@ Function Invoke-GSARunbooks {
     }
 }
 
+function Remove-GSATemporaryDeployerBlobAccess {
+    param (
+        [Parameter(Mandatory = $true)]
+        [psobject]
+        $config
+    )
+
+    # Only remove the blob role when this deployment created a temporary storage-account assignment for the deployer.
+    if (-not $config['runtime']['temporaryDeployerBlobContributorAssigned']) {
+        return
+    }
+
+    try {
+        # Remove the temporary deployer role as soon as the upload step no longer needs blob write access.
+        Remove-AzRoleAssignment -ObjectId $config['runtime']['userId'] -RoleDefinitionName "Storage Blob Data Contributor" -Scope $config['runtime']['storageAccountId'] -ErrorAction Stop
+        Write-Verbose "Removed temporary 'Storage Blob Data Contributor' role from deployer '$($config['runtime']['userId'])'."
+    }
+    catch {
+        Write-Warning "Failed to remove temporary deployer blob access on storage account '$($config['runtime']['storageAccountName'])'. $_"
+    }
+}
+
+function Export-GSAConfigToKeyVault {
+    param (
+        [Parameter(Mandatory = $true)]
+        [psobject]
+        $config,
+
+        [Parameter(Mandatory = $true)]
+        [bool]
+        $useVerbose
+    )
+
+    Write-Host "Exporting configuration to GSA KeyVault "
+    Write-Verbose "Exporting configuration to GSA KeyVault '$($config['runtime']['keyVaultName'])' as secret 'gsaConfigExportLatest'..."
+
+    # Keep the same audit details as the old export. Environment.UserName works in both
+    # Windows PowerShell and Linux-based Cloud Shell without separate OS-specific checks.
+    $templateParams = @{
+        keyVaultName          = $config['runtime']['keyVaultName']
+        configValue           = ConvertTo-Json $config -Depth 10
+        deploymentTimestamp   = Get-Date -Format 'yyyy-MM-ddTHH:mm:ss'
+        deployerLocalUsername = [Environment]::UserName
+        deployerAzureId       = $config['runtime']['userId']
+    }
+
+    try {
+        # The old Set-AzKeyVaultSecret command requested a separate Key Vault token near the end
+        # of a long installation. That token request could expire, time out, or trigger a blocked
+        # device login. This ARM deployment uses the same Azure session as the rest of the install,
+        # so saving the config does not introduce that second Key Vault authentication step.
+        $deployment = New-AzResourceGroupDeployment `
+            -ResourceGroupName $config['runtime']['resourceGroup'] `
+            -Name "guardrails-config-export-$(Get-Date -Format 'yyyyMMddHHmmss')" `
+            -TemplateFile "$PSScriptRoot/../../../../setup/IaC/exportedconfig.bicep" `
+            -TemplateParameterObject $templateParams `
+            -WarningAction SilentlyContinue `
+            -ErrorAction Stop `
+            -Verbose:$useVerbose
+
+        # Do not report a successful installation unless Azure confirms that it saved the secret.
+        if ($deployment.ProvisioningState -ne 'Succeeded') {
+            throw "ARM deployment finished with provisioning state '$($deployment.ProvisioningState)'."
+        }
+
+        Write-Host "Successfully exported gsaConfigExportLatest to Key Vault '$($config['runtime']['keyVaultName'])'" -ForegroundColor Green
+    }
+    catch {
+        $recoveryMessage = "Run Connect-AzAccount -Tenant '$($config['runtime']['tenantId'])' -Subscription '$($config['runtime']['subscriptionId'])' -Scope Process, then re-run the same deployment command. Existing resources do not need to be deleted. If Cloud Shell or device-code sign-in is blocked by Conditional Access or location policy, run from an approved local PowerShell session or use service principal authentication with ARM deployment access to the Guardrails resource group."
+        throw "Failed to export gsaConfigExportLatest to Key Vault '$($config['runtime']['keyVaultName'])' through Azure Resource Manager. $recoveryMessage Last error: $($_.Exception.Message)"
+    }
+}
+
 Function New-GSACoreResourceDeploymentParamObject {
     param (
         # config object
         [Parameter(Mandatory = $true)]
         [hashtable]
         $config,
+
+        # Empty for component-only updates, which leave installed modules alone.
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [object[]]
+        $RuntimeModules,
 
         # alternate module url
         [Parameter(Mandatory = $false)]
@@ -50,6 +134,11 @@ Function New-GSACoreResourceDeploymentParamObject {
         'AllowedLocationInitiativeId'           = $config.AllowedLocationInitiativeId
         'AllowedLocationPolicyId'               = $config.AllowedLocationPolicyId
         'automationAccountName'                 = $config['runtime']['autoMationAccountName']
+        # Give Bicep the fixed runtime settings that create or reuse the Guardrails PowerShell 7.6 environment.
+        'automationRuntimeAzVersion'            = $config['runtime']['automationRuntimeAzVersion']
+        'automationRuntimeEnvironmentName'      = $config['runtime']['automationRuntimeEnvironmentName']
+        'automationRuntimeVersion'              = $config['runtime']['automationRuntimeVersion']
+        'guardrailsRuntimeModules'              = $RuntimeModules
         'breakglassAccount1'                    = $config.firstBreakGlassAccountUPN
         'breakglassAccount2'                    = $config.secondBreakGlassAccountUPN    
         'CBSSubscriptionName'                   = $config.CBSSubscriptionName
@@ -66,6 +155,7 @@ Function New-GSACoreResourceDeploymentParamObject {
         'location'                              = $config.region
         'logAnalyticsWorkspaceName'             = $config['runtime']['logAnalyticsworkspaceName']
         'PBMMPolicyID'                          = $config.PBMMPolicyID
+        'solution'                              = $config['runtime']['tagsTable'].Solution
         'releasedate'                           = $config['runtime']['tagsTable'].ReleaseDate
         'releaseVersion'                        = $config['runtime']['tagsTable'].ReleaseVersion
         'SecurityLAWResourceId'                 = $config.SecurityLAWResourceId
@@ -74,7 +164,7 @@ Function New-GSACoreResourceDeploymentParamObject {
         'subscriptionId'                        = (Get-AzContext).Subscription.Id
         'tenantDomainUPN'                       = $config['runtime']['tenantDomainUPN']
         'securityRetentionDays'                   = $config.securityRetentionDays
-
+        'mfaGracePeriod'                        = $config.mfaGracePeriod
     }
     # Adding URL parameter if specified
     [regex]$moduleURIRegex = '(https://github.com/.+?/(raw|archive)/.*?/psmodules)|(https://.+?\.blob\.core\.windows\.net/psmodules)'
@@ -110,7 +200,11 @@ Function Deploy-GuardrailsSolutionAccelerator {
         If errors are encountered during deployment and a redeployment does not pass prerequisites due to existing resources, the following modules can perform cleanup tasks:
           - Remove-GSACentralizedDefenderCustomerComponents
           - Remove-GSACentralizedReportingCustomerComponents
-          - Remove-GSACoreResources'
+          - Remove-GSACoreResources
+
+        For unattended redeployments (for example a CI/CD pipeline deploying into a subscription that already holds a manual
+        installation), -removeExistingDeployment runs those cleanup steps automatically before the new deployment. This permanently
+        deletes the existing Log Analytics workspace data; use -update to keep an existing installation instead.
     .NOTES
         Information or caveats about the function e.g. 'This function is not supported in Linux'
     .LINK
@@ -121,6 +215,9 @@ Function Deploy-GuardrailsSolutionAccelerator {
     .EXAMPLE
         # Deploy new GSA instance, with core components and Defender for Cloud access delegated to a managing tenant:
         Deploy-GuardrailsSolutionAccelerator -configFilePath "C:\config.json" -newComponents CoreComponents,CentralizedCustomerDefenderForCloudSupport
+    .EXAMPLE
+        # Pipeline redeployment: remove a previous installation (including one installed manually) and deploy fresh without prompts:
+        Deploy-GuardrailsSolutionAccelerator -configFilePath "C:\config.json" -newComponents CoreComponents,CentralizedCustomerReportingSupport -removeExistingDeployment -yes
     .EXAMPLE
         # Validate the contents of a configuration file, but do not deploy anything:
         Deploy-GuardrailsSolutionAccelerator -configFilePath "C:\config.json" -validateConfigFile
@@ -209,6 +306,14 @@ Function Deploy-GuardrailsSolutionAccelerator {
         [string]
         $alternatePSModulesURL,
 
+        # Staged Blob modules have no GitHub ref in their URL, so GitHub Actions
+        # supplies the checked-out commit here. Deploy-Bootstrap instead supplies
+        # its source through the official GitHub module URL, which is parsed below.
+        # The ref must exist on the official repository.
+        [Parameter(Mandatory = $false)]
+        [string]
+        $gitHubSourceRef,
+
         # specify a release to deploy or update to - ex: 'v1.0.9', 'prerelease-v1.0.8.1'. If not specified, the latest release will be used
         # the 'latest' release is typically the last full release, unless a critcal bug fix was applied since the last full release
         [Parameter(Mandatory = $false, ParameterSetName = 'newDeployment-configFilePath')]
@@ -218,6 +323,21 @@ Function Deploy-GuardrailsSolutionAccelerator {
         [ValidatePattern('(prerelease-)?v\d+\.\d+\.\d+(\.\d+)?')]
         [string]
         $releaseVersion,
+
+        # remove an existing Guardrails deployment (resource group, Lighthouse delegation, Defender for Cloud role
+        # assignments, soft-deleted Key Vault) before a new deployment - intended for CI/CD pipelines redeploying into
+        # a subscription with a previous manual installation. Permanently deletes the Log Analytics workspace data.
+        [Parameter(Mandatory = $false, ParameterSetName = 'newDeployment-configFilePath')]
+        [Parameter(Mandatory = $false, ParameterSetName = 'newDeployment-configString')]
+        [switch]
+        $removeExistingDeployment,
+
+        # when used with -removeExistingDeployment, names the resource group of the existing deployment instead of
+        # discovering it from the configured resource group name and the Guardrails 'Solution' tag
+        [Parameter(Mandatory = $false, ParameterSetName = 'newDeployment-configFilePath')]
+        [Parameter(Mandatory = $false, ParameterSetName = 'newDeployment-configString')]
+        [string]
+        $existingResourceGroupName,
 
         # # if specified, deploy the lastest pre-release version. If used with -releaseVersion, the release version will take precedence
         # [Parameter(Mandatory = $false, ParameterSetName = 'newDeployment-configFilePath')]
@@ -235,6 +355,10 @@ Function Deploy-GuardrailsSolutionAccelerator {
     )
 
     $ErrorActionPreference = 'Stop'
+
+    If ($existingResourceGroupName -and -not $removeExistingDeployment.IsPresent) {
+        throw '-existingResourceGroupName can only be used together with -removeExistingDeployment.'
+    }
 
     #ensures verbose preference is passed through to sub-modules
     If ($PSBoundParameters.ContainsKey('verbose')) {
@@ -267,6 +391,14 @@ Function Deploy-GuardrailsSolutionAccelerator {
     }
     Else {
         # new deployment or update deployment
+        # Resolve and validate the release's module versions once before changing Azure resources.
+        # Bootstrap calls this installer too. Updates that leave modules alone do not need this check.
+        $runtimeModules = @()
+        if (($update.IsPresent -and $componentsToUpdate -contains 'GuardrailPowerShellModules') -or
+            (-not $update.IsPresent -and $newComponents -contains 'CoreComponents')) {
+            $runtimeModules = @(Get-GSAExpectedAutomationRuntimeModules)
+        }
+
         # confirms the provided values in config.json and appends runtime values, then returns the config object
         If ($PSCmdlet.ParameterSetName -in 'newDeployment-configString','updateDeployment-configString') {
             $config = Confirm-GSAConfigurationParameters -configString $configString -Verbose:$useVerbose
@@ -284,49 +416,71 @@ Function Deploy-GuardrailsSolutionAccelerator {
         }
         Write-Verbose "Release version: $releaseVersion"
 
-        # set module install or update source URL
-        $params = @{}
-        If ($alternatePSModulesURL) {
-            Write-Verbose "-alternatePSModulesURL specified, using alternate URL for Guardrails PowerShell modules: $alternatePSModulesURL"
-            $params = @{ moduleBaseURL = $alternatePSModulesURL }
+        # Future updates reuse the named 7.6 environment created by a fresh installation.
+        # An older 7.2 installation does not have it, so this read-only check stops before resource changes begin.
+        if ($update.IsPresent) {
+            Assert-GSAAutomationRuntimeEnvironment -Config $config -Verbose:$useVerbose
         }
-        ElseIf ([string]::IsNullOrEmpty($releaseVersion) -and !$prerelease.IsPresent) {
-            # getting latest release from GitHub
-            $latestRelease = Invoke-RestMethod 'https://api.github.com/repos/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/releases/latest' -Verbose:$false
-            $moduleBaseURL = "https://github.com/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/raw/{0}/psmodules" -f $latestRelease.name
 
-            Write-Verbose "Using latest release from GitHub for Guardrails PowerShell modules: $moduleBaseURL"
-            $params = @{ moduleBaseURL = $moduleBaseURL }
+        # Previously, source selection only chose where to download modules; tags came
+        # from the local configuration. These steps replace that selection with one
+        # official GitHub ref for the mandatory tags as well as the default module URL.
+        # Deploy-GuardrailsSolutionAccelerator still accepts -releaseVersion or defaults
+        # to the latest stable release. Deploy-Bootstrap includes its existing -source
+        # in the official module URL. GitHub Actions stages modules in Blob and passes
+        # the checked-out commit through -gitHubSourceRef.
+        # If both source arguments are supplied, require identical refs rather than
+        # silently choosing one and potentially labelling modules as another release.
+        $sourceRef = $gitHubSourceRef
+        if ($sourceRef -and $releaseVersion -and $sourceRef -cne $releaseVersion) {
+            throw '-gitHubSourceRef and -releaseVersion must identify the same source when both are supplied.'
         }
-        ElseIf ($releaseVersion) {
-            # check if prerelease version was specified 
-            If ($releaseVersion -like 'prerelease-*') {
-                Write-Warning "-releaseVersion specified with a pre-release version, using pre-release URL for Guardrails PowerShell modules. Running pre-release code is not recommended for production deployments."
+        if (-not $sourceRef) { $sourceRef = $releaseVersion }
+        if ($releaseVersion) {
+            # Keep Deploy-GuardrailsSolutionAccelerator's published-release check, but look up the
+            # requested tag directly instead of searching release display names.
+            # The actual tag identifies the files to deploy; GitHub's prerelease flag
+            # determines whether to warn. This also applies with an alternate module
+            # URL, where -releaseVersion previously had no effect.
+            $release = Invoke-RestMethod -Uri ('https://api.github.com/repos/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/releases/tags/{0}' -f [uri]::EscapeDataString($releaseVersion)) -ErrorAction Stop -Verbose:$false
+            if ($release.prerelease) { Write-Warning "Deploying prerelease '$releaseVersion'; prereleases are not recommended for production." }
+        }
+        # An official GitHub module URL already includes its source ref, so existing
+        # callers using this URL need no additional argument. Check any explicit ref
+        # against it to keep the module source and mandatory tag source consistent.
+        $officialUrl = '^https://github\.com/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/raw/(.+)/psmodules/?$'
+        if ($alternatePSModulesURL -match $officialUrl) {
+            $urlSourceRef = [uri]::UnescapeDataString($Matches[1])
+            if ($sourceRef -and $sourceRef -cne $urlSourceRef) {
+                throw 'The GitHub module URL and tag metadata source must identify the same ref.'
             }
-
-            # get releases from GitHub
-            $releases = Invoke-RestMethod 'https://api.github.com/repos/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/releases' -Verbose:$false
-            
-            If ($releases.name -contains $releaseVersion) {
-                Write-Verbose "Found a release on GitHub match for $releaseVersion"
-                $moduleBaseURL = "https://github.com/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/raw/{0}/psmodules" -f $releaseVersion
-
-                Write-Verbose "Using release $releaseVersion from GitHub for Guardrails PowerShell modules: $moduleBaseURL"
-                $params = @{ moduleBaseURL = $moduleBaseURL }
-            }
+            $sourceRef = $urlSourceRef
         }
-        # ElseIf ($prerelease) {
-        #     Write-Warning "-Prerelease specified, using pre-release URL for Guardrails PowerShell modules. Running pre-release code is not recommended for production deployments."
-
-        #     # getting all release from github
-        #     $releases = Invoke-RestMethod 'https://api.github.com/repos/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/releases' -Verbose:$false
-        #     $latestPreRelease = $releases | Where-Object { $_.prerelease -eq 'True' } | 
-        #         Sort-Object -Property published_at -Descending | 
-        #         Select-Object -First 1
-
-        #     $releaseVersion = $latestPreRelease.name
-        #     $moduleBaseURL = "https://github.com/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/releases/download/{0}/" -f $releaseVersion
-        # }
+        # Blob and other alternate URLs do not identify an official GitHub source.
+        # They now need -gitHubSourceRef or a published -releaseVersion. Do not guess
+        # the latest release or fall back to editable local mandatory tags: either
+        # could describe a different release from the staged modules.
+        if (-not $sourceRef -and $alternatePSModulesURL) {
+            throw 'An alternate module URL requires -gitHubSourceRef identifying the GitHub source being deployed.'
+        }
+        # When Deploy-GuardrailsSolutionAccelerator receives no source or alternate URL,
+        # use GitHub's latest stable release. Use its tag, not its editable title,
+        # so the module download and mandatory tags refer to the same source.
+        if (-not $sourceRef) {
+            $latestRelease = Invoke-RestMethod 'https://api.github.com/repos/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/releases/latest' -ErrorAction Stop -Verbose:$false
+            $sourceRef = $latestRelease.tag_name
+            if ([string]::IsNullOrWhiteSpace($sourceRef)) { throw 'GitHub did not return a release tag.' }
+        }
+        # For both installs and updates, replace only Solution, ReleaseVersion and
+        # ReleaseDate with values from the selected official source, keeping client
+        # custom tags. Fetch failures stop deployment instead of trusting local values.
+        $config.runtime.tagsTable = Get-GSADeploymentTags -SourceRef $sourceRef -ClientTags $config.runtime.tagsTable
+        # Keep an explicitly supplied module download URL; otherwise build it from
+        # the resolved ref. The existing deployment code still receives moduleBaseURL.
+        $moduleBaseURL = if ($alternatePSModulesURL) { $alternatePSModulesURL } else {
+            'https://github.com/ssc-spc-ccoe-cei/azure-guardrails-solution-accelerator/raw/{0}/psmodules' -f [uri]::EscapeDataString($sourceRef)
+        }
+        $params = @{ moduleBaseURL = $moduleBaseURL }
 
         # if installing from a published release, check that the release contains zip assets
         If (-NOT($alternatePSModulesURL)) {
@@ -342,7 +496,34 @@ Function Deploy-GuardrailsSolutionAccelerator {
             Write-Verbose "The release $releaseVersion contains the 'GR-Common.zip' file as an asset, continuing with `$moduleBaseURL of '$moduleBaseURL'"
         }
         
-        $paramObject = New-GSACoreResourceDeploymentParamObject -config $config @params -Verbose:$useVerbose
+        $paramObject = New-GSACoreResourceDeploymentParamObject -config $config -RuntimeModules $runtimeModules @params -Verbose:$useVerbose
+
+        # Tear down a previous installation before anything is written. Its leftovers (resource group,
+        # Lighthouse delegation, management group role assignments, soft-deleted Key Vault, tag policy
+        # assignments on the old resource group) would otherwise fail the tag policy preparation or the
+        # prerequisite checks below.
+        If (!$update.IsPresent -and $removeExistingDeployment.IsPresent) {
+            Write-Host "Removing existing Guardrails Solution Accelerator deployment before the new deployment..." -ForegroundColor Green
+            $removeExistingParams = @{
+                config        = $config
+                newComponents = $newComponents
+                force         = $yes.IsPresent
+            }
+            If ($existingResourceGroupName) {
+                $removeExistingParams['existingResourceGroupName'] = $existingResourceGroupName
+            }
+            Remove-GSAExistingDeployment @removeExistingParams -Verbose:$useVerbose
+        }
+
+        # Prepare policy permissions and accepted release values before any resource
+        # writes. Failed deployments deliberately retain both sets so the saved
+        # baseline remains usable; rerunning the deployment completes the transition.
+        Set-GSATagPolicies -Config $config -Prepare -Verbose:$useVerbose
+
+        # A fresh core install saves the config immediately after creating the core resources.
+        # Update and non-core paths save it at the shared step below. This flag keeps the export
+        # to one successful attempt per deployment while preserving the earlier fail-fast path.
+        $configExported = $false
 
         If (!$update.IsPresent) {
             Write-Host "Deploying Guardrails Solution Accelerator components ($($newComponents -join ','))..." -ForegroundColor Green
@@ -352,24 +533,29 @@ Function Deploy-GuardrailsSolutionAccelerator {
             Confirm-GSAPrerequisites -config $config -newComponents $newComponents -Verbose:$useVerbose
             
             If ($newComponents -contains 'CoreComponents') {
-                # deploy core resources
-                Write-Host "Deploying CoreComponents..." -ForegroundColor Green
-                try{
+                try {
+                    # Deploy the shared resources first so the storage account, automation account, and role assignments exist.
+                    Write-Host "Deploying CoreComponents..." -ForegroundColor Green
                     Deploy-GSACoreResources -config $config -paramObject $paramObject -Verbose:$useVerbose
+
+                    # Save the final config as soon as the core resources exist. If authentication
+                    # is unavailable, stop here instead of failing after Lighthouse is also deployed.
+                    # Saving before runbook setup also guarantees the secret exists before the first run.
+                    Export-GSAConfigToKeyVault -config $config -useVerbose $useVerbose
+                    $configExported = $true
+
+                    # The runbooks do not read the config while they are uploaded, but they require it
+                    # when they run. At this point their first execution cannot race the secret export.
+                    Write-Host "Adding runbooks to automation account..." -ForegroundColor Green
+                    Add-GSAAutomationRunbooks -config $config -RuntimeModules $runtimeModules -Verbose:$useVerbose
                 }
-                catch{
-                    Write-Error "Error in deploying GSACoreResources. $_"
+                catch {
+                    throw "Error while deploying core components, exporting config, or adding automation runbooks. $_"
                 }
-                
-                # add runbooks to AA
-                Write-Host "Adding runbooks to automation account..." -ForegroundColor Green
-                try{
-                    Add-GSAAutomationRunbooks -config $config -Verbose:$useVerbose
+                finally {
+                    # Always try to drop the deployer's temporary blob role once this block no longer needs it.
+                    Remove-GSATemporaryDeployerBlobAccess -config $config
                 }
-                catch{
-                    Write-Error "Error adding to runbook. $_"
-                }
-                
             }
             
             # deploy Lighthouse components
@@ -456,6 +642,12 @@ Function Deploy-GuardrailsSolutionAccelerator {
                     Write-Error "Error in updating GSA core resources. $_"
                 }
             }
+
+            # A module update is not complete until Azure reports the requested versions as ready.
+            # Other component updates leave modules unchanged, including any one-off client hotfixes.
+            If ($componentsToUpdate -contains 'GuardrailPowerShellModules') {
+                Wait-GSAAutomationRuntimeModules -Config $config -ExpectedModules $runtimeModules
+            }
             
             # update runbook definitions in AA
             If ($componentsToUpdate -contains 'AutomationAccountRunbooks') {
@@ -471,7 +663,19 @@ Function Deploy-GuardrailsSolutionAccelerator {
             Write-Verbose "Completed update deployment."
         }
 
-        # after successful deployment or update
+        # Updates and deployments without new core resources did not use the early export above.
+        # Save their config here so every path completes the export before starting the runbooks.
+        if (-not $configExported) {
+            Export-GSAConfigToKeyVault -config $config -useVerbose $useVerbose
+        }
+
+        # Narrow enforcement only after every selected component and the Key Vault
+        # export succeed. This also covers runbook-only and other partial updates:
+        # backend repair will bring unchanged resources to the newly saved baseline.
+        Set-GSATagPolicies -Config $config -Verbose:$useVerbose
+
+        # Start the runbooks only after the config secret is confirmed. The runbook jobs start in
+        # the background, so reversing these steps could let a job read the secret before it exists.
         Write-Host "Invoking manual execution of Azure Automation runbooks..."
         try{
             Invoke-GSARunbooks -config $config -Verbose:$useVerbose
@@ -480,69 +684,7 @@ Function Deploy-GuardrailsSolutionAccelerator {
             Write-Error "Error in invoking Azure automation runbook. $_"
         }
 
-        Write-Host "Exporting configuration to GSA KeyVault "
-        Write-Verbose "Exporting configuration to GSA KeyVault '$($config['runtime']['keyVaultName'])' as secret 'gsaConfigExportLatest'..."
-        $configSecretName = 'gsaConfigExportLatest'
-        $secretTags = @{
-            'deploymentTimestamp'   = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
-            'deployerLocalUsername' = $env:USERNAME
-            'deployerAzureID'       = $config['runtime']['userId']
-        }
-
-        # Enhanced error handling for Key Vault secret upload with retry logic
-        $maxRetries = 3
-        $retryDelay = 10  # seconds
-        $secretUploadSuccess = $false
-
-        for ($attempt = 1; $attempt -le $maxRetries; $attempt++) {
-            try {
-                Write-Verbose "Attempt $attempt of $maxRetries : Uploading gsaConfigExportLatest secret to Key Vault..."
-                
-                # Add delay for role assignment propagation on first attempt
-                if ($attempt -eq 1) {
-                    Write-Verbose "Waiting $retryDelay seconds for Key Vault role assignments to propagate..."
-                    Start-Sleep -Seconds $retryDelay
-                }
-
-                $secureConfig = (ConvertTo-SecureString -String (ConvertTo-Json $config -Depth 10) -AsPlainText -Force)
-                $encryptedConfig = $secureConfig | ConvertFrom-SecureString
-                $secureConfig.Dispose()
-                
-                $secret = Set-AzKeyVaultSecret -VaultName $config['runtime']['keyVaultName'] -Name $configSecretName -SecretValue ($encryptedConfig | ConvertTo-SecureString) -Tag $secretTags -ContentType 'application/json' -Verbose:$useVerbose -ErrorAction Stop
-                
-                # Verify the secret was actually created
-                $verifySecret = Get-AzKeyVaultSecret -VaultName $config['runtime']['keyVaultName'] -Name $configSecretName -ErrorAction Stop
-                if ($verifySecret) {
-                    Write-Host "Successfully uploaded gsaConfigExportLatest secret to Key Vault '$($config['runtime']['keyVaultName'])'" -ForegroundColor Green
-                    $secretUploadSuccess = $true
-                    break
-                } else {
-                    throw "Secret verification failed - secret was not found after upload"
-                }
-            }
-            catch {
-                $errorMessage = $_.Exception.Message
-                Write-Warning "Attempt $attempt of $maxRetries failed to upload gsaConfigExportLatest secret: $errorMessage"
-                
-                if ($attempt -lt $maxRetries) {
-                    $nextDelay = $retryDelay * $attempt  # Exponential backoff
-                    Write-Verbose "Retrying in $nextDelay seconds..."
-                    Start-Sleep -Seconds $nextDelay
-                } else {
-                    Write-Error "Failed to upload gsaConfigExportLatest secret after $maxRetries attempts. This will cause compliance data collection to fail."
-                    Write-Error "Last error: $errorMessage"
-                    Write-Error "Please check Key Vault permissions and network access settings."
-                    throw "Critical: Failed to upload gsaConfigExportLatest secret to Key Vault '$($config['runtime']['keyVaultName'])' after $maxRetries attempts. Error: $errorMessage"
-                }
-            }
-        }
-
-        if ($secretUploadSuccess) {
-            Write-Host "Completed deployment of the Guardrails Solution Accelerator!" -ForegroundColor Green
-        } else {
-            Write-Error "Deployment completed with errors - gsaConfigExportLatest secret upload failed. Compliance data collection will not work."
-            throw "Deployment failed - gsaConfigExportLatest secret upload unsuccessful"
-        }
+        Write-Host "Completed deployment of the Guardrails Solution Accelerator!" -ForegroundColor Green
     }
 }
 

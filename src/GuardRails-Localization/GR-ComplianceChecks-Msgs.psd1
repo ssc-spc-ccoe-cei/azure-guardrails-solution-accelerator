@@ -19,6 +19,7 @@ CtrName13 = GUARDRAIL 13: PLAN FOR CONTINUITY
 # Global
 isCompliant = Compliant.
 isNotCompliant = Non-compliant.
+subEvaluationNotApplicable = The subscription {0} is not applicable for evaluation. It may be cancelled and pending automatic deletion.
 
 # Guardrail #1
 MSEntIDLicense = Microsoft Entra ID License Type
@@ -45,6 +46,7 @@ gaUserMisconfiguredMFA = Some (one or more) Azure native global administrator ac
 allCloudUserAccountsMFACheck = All Cloud User Accounts MFA Conditional Access Policy
 allUserAccountsMFACheck = All Cloud User Accounts MFA Check
 allUserHaveMFA = Native user accounts have been identified, and all users accounts have 2+ methods of authentication enabled.
+allUserMfaNotAssessedIncompleteData = MFA compliance was not assessed because complete current user data was unavailable.
 
 userMisconfiguredMFA = One or more Native User Accounts have not configured MFA properly
 
@@ -54,8 +56,8 @@ nonCompliantLaw = The LAW {0} does not match the config.json file.
 logsNotCollected = Not all of the required logs are being collected.
 gcEventLogging = User Account GC Event Logging Check
 gcEventLoggingCompliantComment = Logs are collected, stored and retained to meet this control's requirements.
-lockLevelApproved = The Log Analytics Workspace {0} has an approved lock level of {1}. 
-lockLevelNotApproved = The Log Analytics Workspace {0} has a lock level of {1} which is not approved. Approved lock levels are 'ReadOnly' or 'DeleteOnly'.
+lockLevelApproved = The Log Analytics Workspace {0} has approved lock level(s): {1}. 
+lockLevelNotApproved = The Log Analytics Workspace {0} has unapproved lock level(s): {1}. Approved lock levels are 'ReadOnly' or 'DeleteOnly'.
 tagFound = The Log Analytics Workspace {0} has a resource tag 'sentinel' with a value of 'true' which indicates that it is being used for Sentinel. 'DeleteOnly' lock is recommended. 
 sentinelTablesFound = The Log Analytics Workspace {0} has Sentinel tables configured. The Log Analytics Workspace is missing the Sentinel resource tag expected, please update or add the tag to: sentinel=true.
 noLockNoTagNoTables = The Log Analytics Workspace {0} does not have an approved  'ReadOnly' or 'DeleteOnly' lock in place. Refer to the Remediation Guide for more information.
@@ -114,19 +116,20 @@ guestHasPrivilegedRole = This Guest user account has one or more privileged role
 
 accManagementUserGroupsCheck = Account Management: User Groups
 userCountGroupNoMatch = Not all users have been assigned to a privileged or non-privileged user group.
+userGroupScanIncomplete = User group compliance could not be fully evaluated because Microsoft Graph data retrieval did not complete.
 noCAPforAnyGroups = None of the conditional access policies refer to one of your user groups (privileged or non-privileged).
 userCountOne = There is only one user in the environment. User groups are not required. 
 userGroupsMany = The number of user groups is insufficient for the current number of users. At least 2 user groups are needed. 
 reqPolicyUserGroupExists = All users have been assigned to a user group, and at least one conditional access policy references a user group for access control. 
-userStats = User stats - Total Users: {0}; Group Users (Total - Unique): {1}; Members in Tenants: {2}; Guests in Tenants: {3}
+userStats = User stats - Total Users: {0}; Covered Member/Guest Users (Unique): {1}; Members in Tenants: {2}; Guests in Tenants: {3}
 userNotInGroup = User is not associated with any user group.
 userInGroup = No users without groups
 
 riskBasedConditionalPolicy = Authentication Mechanisms: Risk Based Conditional Access Policies
 locationBasedConditionalPolicy = Authentication Mechanisms: Location Based Conditional Access Policies
-nonCompliantC1= Configure the conditional access policy to force password changes based on user risk.
+nonCompliantC1= Configure one of the required conditional access policies to force password changes or block sign-ins based on user risk or sign-in risk. Refer to the remediation guide to determine which policy is sufficient for your organization.
 nonCompliantC2= Configure the conditional access policy to prevent sign-in's from unapproved named locations.
-compliantC1 = The conditional access policy to force password changes based on user risk has been configured.
+compliantC1 = One of the required conditional access policies has been configured and meets the requirements for this control.
 compliantC2 = The conditional access policy to prevent sign-in's from unapproved named locations has been configured.
 
 # nonCompliantC1C2 = Configure the conditional access policies outlined in the remediation guidance.
@@ -136,7 +139,10 @@ noCanadaNamedLocationFound = No locations have only Canada in them.
 noCAallLocationsNonCompliant = No locations have all countries except Canada in them.
 noEnabledPoliciesFound = No enabled conditional access policy found.
 noNamedLocationFound = No named location found in the conditional access policies.
-
+approvedIPrangeFileFound = Approved IP range list file '{0}' found and processed.
+approvedIPrangeFileNotFound = Approved IP range list file '{0}' not found in container '{1}' of storage account '{2}'. Unable to verify IP range based named locations.
+approvedIPrangesNotFound = Approved IP range list not found in file '{0}'. Unable to verify IP range based named locations.
+noValidIPLocationsNonCompliant = No valid IP-based named locations found. 
 
 automatedRoleForUsers = Automated Role Reviews: Role Assignments for Users and Global Administrators
 noAutomatedAccessReviewForUsers = There are no automated access reviews configured for Microsoft Entra ID directory roles. Set up an annual access review for a highly privileged role.
@@ -157,7 +163,7 @@ consoleAccessConditionalPolicy = Conditional Access Policy for Cloud Console Acc
 adminAccessConditionalPolicy = Administrator Access Restrictions Applied - device management/trusted locations
 
 mfaRequiredForAllUsers = Multi-Factor authentication required for all users by Conditional Access Policy
-noMFAPolicyForAllUsers = No conditional access policy requiring MFA for all users and applications was found. A Conditional Access Policy meeting the following requirements must be configured: 1. state =  'enabled'; 2. includedUsers = 'All'; 3. includedApplications = 'All'; 4. grantControls.builtInControls contains 'mfa'; 5. clientAppTypes contains 'all' or all individual types selected (browser, mobileAppsAndDesktopClients, exchangeActiveSync, other); 6. userRiskLevels = @(); 7. signInRiskLevels = @(); 8. platforms = null; 9. locations = null; 10. devices = null; 11. clientApplications = null
+noMFAPolicyForAllUsers = No conditional access policy requiring MFA for all users and applications was found. A Conditional Access Policy meeting the following requirements must be configured: 1. state = 'enabled'; 2. includedUsers = 'All'; 3. includedApplications = 'All'; 4. grantControls.builtInControls contains 'mfa' OR grantControls.authenticationStrength is configured; 5. clientAppTypes contains 'all' or all individual types selected (browser, mobileAppsAndDesktopClients, exchangeActiveSync, other); 6. userRiskLevels = @(); 7. signInRiskLevels = @(); 8. platforms = null; 9. locations = null; 10. devices = null; 11. clientApplications = null
 noDeviceFilterPolicies = Missing a required conditional access policy. At least one policy needs to have device filters enabled with target resources, administrator roles included and enabled.
 noLocationFilterPolicies = Missing a required conditional access policy. At least one policy needs to check for named/trusted locations with administrator roles included and enabled.
 hasRequiredPolicies = Required conditional access policies for administrator access exist. 
@@ -296,6 +302,7 @@ policyNotConfiguredSub = Required policy is not assigned to this subscription: {
 policyAssignedSub = Required policy is assigned at a scope covering this subscription: {0}.
 
 # GuardRail #10
+cbsSubscription = CBS Subscription
 cbsSubDoesntExist = CBS Subscription doesnt exist
 cbcSensorsdontExist = The expected CBS sensors do not exist in these subscriptions:
 cbssMitigation = Check subscription provided: {0} or check existence of the CBS solution in the provided subscription.
@@ -326,7 +333,7 @@ noServiceHealthActionGroups = Missing an action group for Service Health Alerts 
 noEnabledHealthAlert = Service Health Alerts are not enabled for this subscription. Ensure that service health alerts are configured on this subscription and that the action group associated with the alert has at least two different contacts.
 EventTypeMissingForAlert = Missing a required event type (Service Issue, Health Advisory, or Security Advisory) for the subscription: {0}
 noServiceHealthAlerts = Could not retrieve any configured alerts for the subscription: "{0}". Ensure all subscriptions have Service Health Alerts configured and the action group associated to the alert  has at least two different contacts.
-nonCompliantActionGroups = This subscription has Service Health Alerts, but not all action groups are correctly configured. A minimum of two email addresses or subscription owners are required for the action group.
+nonCompliantActionGroups = This subscription has Service Health Alerts, but not all action groups are correctly configured. A minimum of two email addresses or subscription owners or monitoring roles are required for the action group.
 compliantServiceHealthAlerts = This subscription has Service Health Alerts, and the action group has at least two different contacts.
 
 monitoringChecklist = Monitoring Checklist: Use Cases
@@ -348,7 +355,7 @@ CwpInformational = [Informational] {0}
 
 
 # GuardRail #12
-mktPlaceCreation = MarketPlaceCreation
+mktPlaceCreation = Marketplace Creation
 mktPlaceCreatedEnabled = The Private Marketplace has been created and enabled.
 mktPlaceCreatedNotEnabled = The Private Marketplace has been created but not enabled.
 mktPlaceNotCreated = The Private Marketplace has not been created.
@@ -392,6 +399,6 @@ globalAdminMinAccnts = There must be at least two global administrator accounts.
 
 globalAdminAccntsMFADisabled1 = The following account: {0} does not have multi-factor authentication (MFA) enabled
 globalAdminAccntsMFADisabled2 = The following accounts: {0} do not have multi-factor authentication (MFA) enabled 
-globalAdminAccntsMFADisabled3 = None of the global administrator accounts have multi-factor authentication (MFA) enabled 
+globalAdminAccntsMFADisabled3 = None of the global administrator accounts have multi-factor authentication (MFA) enabled
 
 '@

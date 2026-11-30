@@ -1,3 +1,4 @@
+Import-Module "$PSScriptRoot/../Manage-GSATags/Manage-GSATags.psd1"
 Function Confirm-GSASubscriptionSelection {
     param (
         # config object
@@ -151,7 +152,8 @@ Function Confirm-GSAConfigurationParameters {
             ValidationPattern = '^(?=.*guardrails)[a-z0-9-_]{2,64}$'
         }
         region                            = @{
-            IsRequired     = $false
+            # Every deployment needs a location, including the API request that creates or updates each runbook.
+            IsRequired     = $true
             ValidationList = (Get-AzLocation).Location
         }
         storageaccountName                = @{
@@ -180,11 +182,11 @@ Function Confirm-GSAConfigurationParameters {
         }
         FirstBreakGlassAccountUPN         = @{
             IsRequired        = $true
-            ValidationPattern = '^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$'
+            ValidationPattern = "^[a-zA-Z0-9_.+'-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
         }
         SecondBreakGlassAccountUPN        = @{
             IsRequired        = $true
-            ValidationPattern = '^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$'
+            ValidationPattern = "^[a-zA-Z0-9_.+'-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
         }
         DepartmentNumber                  = @{
             IsRequired       = $true
@@ -242,8 +244,30 @@ Function Confirm-GSAConfigurationParameters {
             IsRequired = $true
             ValidationByType = 'guid'
         }
+        mfaGracePeriod = @{
+            IsRequired = $true
+            ValidationByType = 'int'
+        }
     }
 
+    # Pass 1 — check that every required key in the validation table is present in the
+    # config. This catches parameters that were added in a new version of the solution
+    # but are absent from an older config.json (e.g. upgrading v3 → v4 without updating
+    # config.json). Without this check the loop below silently skips missing keys because
+    # it only iterates over keys that already exist in the config.
+    $missingParams = $paramsValidationTable.GetEnumerator() |
+        Where-Object { $_.Value.IsRequired -and -not $config.ContainsKey($_.Key) } |
+        Select-Object -ExpandProperty Key
+
+    if ($missingParams.Count -gt 0) {
+        Write-Error ("The following required parameter(s) are missing from config.json: " +
+            ($missingParams -join ', ') + ". " +
+            "This config.json may be from an older version of the solution. " +
+            "Add the missing parameter(s) and re-run the prerequisite check.")
+        break
+    }
+
+    # Pass 2 — validate the value of every key that is present in the config.
     ForEach ($configParam in $config.GetEnumerator()) {
         $paramName = $configParam.Key
         $paramValue = $configParam.Value
@@ -261,10 +285,6 @@ Function Confirm-GSAConfigurationParameters {
         elseif (!$paramValidation.IsRequired -and [string]::IsNUllOrEmpty($paramValue)) {
             Write-Verbose "Parameter '$paramName' is not required and is empty, skipping."
             continue
-        }
-        if ($paramValidation.IsRequired -and [string]::IsNUllOrEmpty($paramValue)) {
-            Write-Error "Parameter '$paramName' is required but not specified."
-            break
         }
         if (![string]::IsNUllOrEmpty($paramValue) -and $null -ne $paramValidation.ValidationList -and $paramValue -notin $paramValidation.ValidationList) {
             Write-Error "Parameter '$paramName' value '$paramValue' is not in the expected list of values '$($paramValidation.ValidationList -join ', ')."
@@ -361,6 +381,12 @@ Function Confirm-GSAConfigurationParameters {
     # generate run-time config parameters
     $config['runtime'] = @{}
 
+    # This is the single runtime tested by Guardrails. Fresh installs create it and future updates reuse it.
+    # These are internal deployment settings, not client inputs.
+    $config['runtime']['automationRuntimeEnvironmentName'] = 'Guardrails-PowerShell-7-6'
+    $config['runtime']['automationRuntimeVersion'] = '7.6'
+    $config['runtime']['automationRuntimeAzVersion'] = '15.1.0'
+
     ## add department name
     $config['runtime']['DepartmentName'] = $departmentName
 
@@ -385,8 +411,11 @@ Function Confirm-GSAConfigurationParameters {
         $userId = (Get-AzAdUser -SignedIn).Id
     }
 
-    ## gets tags information from tags.json, including version and release date.
-    $tagsTable = get-content -path "$PSScriptRoot/../../../../setup/tags.json" | convertfrom-json -AsHashtable
+    # Load the local file as initial tag input, keeping client custom tags.
+    # Once the deployment source is resolved, Deploy-GuardrailsSolutionAccelerator
+    # replaces the three mandatory values with official GitHub values before writing
+    # resources or exporting configuration. Local release values are not authoritative.
+    $tagsTable = ConvertTo-GSATagTable -InputObject (Get-Content -LiteralPath "$PSScriptRoot/../../../../setup/tags.json" -Raw | ConvertFrom-Json -AsHashtable)
 
     ## unique resource name suffix, default to last segment of tenant ID
     If ([string]::IsNullOrEmpty($config.uniqueNameSuffix)) {
@@ -413,6 +442,7 @@ Function Confirm-GSAConfigurationParameters {
     $config['runtime']['deployLAW'] = $true
     $config['runtime']['deployKV'] = $true
     $config['runtime']['enableMultiCloudProfiles'] = $true
+    $config['runtime']['mfaGracePeriod'] = $config.mfaGracePeriod
     # output the configuration as an object
     Write-Host "Validation of configuration parameters completed successfully!" -ForegroundColor Green
 
@@ -423,4 +453,3 @@ Function Confirm-GSAConfigurationParameters {
 
     Write-Verbose "Validation of configuration file and parameters complete"
 }
-
