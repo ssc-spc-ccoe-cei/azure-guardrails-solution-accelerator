@@ -913,7 +913,7 @@ union
     gr_pie("GUARDRAIL 11",ReportTime,  Required ),
     gr_pie("GUARDRAIL 12",ReportTime,  Required ),
     gr_pie("GUARDRAIL 13",ReportTime,  Required )
-| where Total > 0
+| where TotalItems > 0
 
 | extend
     GuardrailStatus =
