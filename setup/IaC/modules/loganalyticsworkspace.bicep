@@ -840,50 +840,57 @@ resource grpie 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-0
     // NOTE: No interpolation used inside this query block. 
     query: '''
 GuardrailsCompliance_CL
-| where column_ifexists("ReportTime_s", "") == ReportTime
-  and column_ifexists("Required_s", "") == tostring(Required)
-  and column_ifexists("ControlName_s", "") has ctrlprefix
-| extend Status = case(
-      column_ifexists("ComplianceStatus_b", bool(null)) == true,  'Compliant Items',
-      column_ifexists("ComplianceStatus_b", bool(null)) == false, 'Non-compliant Items',
-      'Not Applicable Items'
-  ),
-  Title = 'Items by Compliance'
-| summarize Total = count() by Status, Title
+| where column_ifexists("ReportTime_s","") == ReportTime
+| where column_ifexists("Required_s","") == tostring(Required)
+| where column_ifexists("ControlName_s","") has ctrlprefix
+| summarize
+    Compliant=countif(column_ifexists("ComplianceStatus_b", bool(null)) == true),
+    NonCompliant=countif(column_ifexists("ComplianceStatus_b", bool(null)) == false),
+    NotApplicable=countif(isnull(column_ifexists("ComplianceStatus_b", bool(null))))
+| extend TotalItems = Compliant + NonCompliant + NotApplicable
+| extend ApplicableItems = Compliant + NonCompliant
+| extend GuardrailStatus =
+    case(
+        TotalItems == 0, "Not Applicable",
+        NonCompliant > 0, "Non-Compliant",
+        "Compliant"
+    )
+| extend Message =
+    case(
+        TotalItems == 0,
+            strcat(ctrlprefix, ": No applicable mandatory items."),
+
+        ApplicableItems == 0,
+            strcat(
+                ctrlprefix,
+                ": 0 compliant mandatory items out of 0 applicable mandatory items."
+            ),
+
+        strcat(
+            ctrlprefix,
+            ": ",
+            tostring(Compliant),
+            " compliant mandatory items out of ",
+            tostring(ApplicableItems),
+            " applicable mandatory items."
+        )
+    )
+| project
+    Guardrail=ctrlprefix,
+    GuardrailStatus,
+    Compliant,
+    NonCompliant,
+    NotApplicable,
+    ApplicableItems,
+    TotalItems,
+    Message
 '''
     functionAlias: 'gr_pie'
     functionParameters: 'ctrlprefix:string, ReportTime:string, Required:string'
     version: 2
   }
 } 
-resource grpie3 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
-  name: 'gr_pie3'
-  parent: guardrailsLogAnalytics
-  properties: {
-    category: 'gr_functions'
-    displayName: 'gr_pie3'
-    // NOTE: No interpolation used inside this query block. 
-    // Profile gating removed from this query so profile 1 rows are not hidden in workbook charts.
-    query: 'GuardrailsCompliance_CL | where column_ifexists("ReportTime_s", "") == ReportTime and column_ifexists("Required_s", "") == tostring(Required) and column_ifexists("ControlName_s", "") has ctrlprefix \n | extend Status = case(column_ifexists("ComplianceStatus_b", bool(null)) == true, "Compliant Items", column_ifexists("ComplianceStatus_b", bool(null)) == false, "Non-compliant Items", "Not Applicable Items"), Title = "Items by Compliance" \n | summarize Total = count() by Status, Title'
-    functionAlias: 'gr_pie3'
-    functionParameters: 'ctrlprefix:string, ReportTime:string, Required:string'
-    version: 2
-  }
-} 
-resource grpie56 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
-  name: 'gr_pie56'
-  parent: guardrailsLogAnalytics
-  properties: {
-    category: 'gr_functions'
-    displayName: 'gr_pie56'
-    // NOTE: No interpolation used inside this query block. 
-    // Profile gating removed from this query so profile 1/2 rows are not hidden in workbook charts.
-    query: 'GuardrailsCompliance_CL | where column_ifexists("ReportTime_s", "") == ReportTime and column_ifexists("Required_s", "") == tostring(Required) and column_ifexists("ControlName_s", "") has ctrlprefix \n | extend Status = case(column_ifexists("ComplianceStatus_b", bool(null)) == true, "Compliant Items", column_ifexists("ComplianceStatus_b", bool(null)) == false, "Non-compliant Items", "Not Applicable Items"), Title = "Items by Compliance" \n | summarize Total = count() by Status, Title'
-    functionAlias: 'gr_pie56'
-    functionParameters: 'ctrlprefix:string, ReportTime:string, Required:string'
-    version: 2
-  }
-} 
+
 resource grpieall 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
   name: 'gr_pie_all'
   parent: guardrailsLogAnalytics
@@ -895,24 +902,60 @@ resource grpieall 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-0
 union 
     gr_pie("GUARDRAIL 1",ReportTime,  Required ),
     gr_pie("GUARDRAIL 2",ReportTime,  Required ),
-    gr_pie3("GUARDRAIL 3",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 3",ReportTime,  Required ),
     gr_pie("GUARDRAIL 4",ReportTime,  Required ),
-    gr_pie56("GUARDRAIL 5",ReportTime,  Required ),
-    gr_pie56("GUARDRAIL 6",ReportTime,  Required ),
-    gr_pie3("GUARDRAIL 7",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 5",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 6",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 7",ReportTime,  Required ),
     gr_pie("GUARDRAIL 8",ReportTime,  Required ),
-    gr_pie3("GUARDRAIL 9",ReportTime,  Required ),
-    gr_pie3("GUARDRAIL 10",ReportTime,  Required ),
-    gr_pie3("GUARDRAIL 11",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 9",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 10",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 11",ReportTime,  Required ),
     gr_pie("GUARDRAIL 12",ReportTime,  Required ),
-    gr_pie3("GUARDRAIL 13",ReportTime,  Required )
-| summarize Total = sum(Total) by Status, Title
+    gr_pie("GUARDRAIL 13",ReportTime,  Required )
+| where Total > 0
+
+| extend
+    GuardrailStatus =
+        case(
+            NonCompliant > 0, "Non-compliant Guardrails",
+            Compliant + NotApplicable > 0, "Compliant Guardrails",
+            "Excluded")
+
+| summarize Total=count() by GuardrailStatus
     '''
     functionAlias: 'gr_pie_all'
     functionParameters: 'ReportTime:string, Required:string'
     version: 2
   }
+}
+
+resource gr_guardrail_message 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
+  name: 'gr_guardrail_message'
+  parent: guardrailsLogAnalytics
+  properties: {
+    category: 'gr_functions'
+    displayName: 'gr_guardrail_message'
+    // NOTE: No interpolation used inside this query block. 
+    query: '''
+GuardrailsCompliance_CL
+| where column_ifexists("ReportTime_s","") == ReportTime
+| where column_ifexists("Required_s","") == tostring(Required)
+| where column_ifexists("ControlName_s","") has ctrlprefix
+| summarize
+    Compliant=countif(column_ifexists("ComplianceStatus_b", bool(null)) == true),
+    NonCompliant=countif(column_ifexists("ComplianceStatus_b", bool(null)) == false),
+    NotApplicable=countif(isnull(column_ifexists("ComplianceStatus_b", bool(null))))
+| extend Total = Compliant + NonCompliant + NotApplicable
+| extend Guardrail = ctrlprefix
+'''
+    functionAlias: 'gr_guardrail_message'
+    functionParameters: 'ctrlprefix:string, ReportTime:string, Required:string'
+    version: 2
+  }
 } 
+
+
 resource f1 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
   name: 'gr_geturl'
   parent: guardrailsLogAnalytics

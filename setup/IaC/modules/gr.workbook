@@ -272,7 +272,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -313,7 +313,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -486,7 +486,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -527,7 +527,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -751,7 +751,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 3\",\"{RunTime}\",  \"True\" )",
+        "query": "gr_pie(\"GUARDRAIL 3\",\"{RunTime}\",  \"True\" )",
         "size": 4,
         "title": "Guardrail 3 Mandatory Compliance",
         "timeContext": {
@@ -759,7 +759,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -792,7 +792,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 3\",\"{RunTime}\",  \"False\" )",
+        "query": "gr_pie(\"GUARDRAIL 3\",\"{RunTime}\",  \"False\" )",
         "size": 4,
         "title": "Guardrail 3 Recommended Compliance",
         "timeContext": {
@@ -800,7 +800,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -901,7 +901,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -942,7 +942,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1034,7 +1034,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie56(\"GUARDRAIL 5\",\"{RunTime}\",  \"True\" )",
+        "query": "gr_pie(\"GUARDRAIL 5\",\"{RunTime}\",  \"True\" )",
         "size": 4,
         "title": "Guardrail 5 Mandatory Compliance",
         "timeContext": {
@@ -1042,7 +1042,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1075,7 +1075,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie56(\"GUARDRAIL 5\",\"{RunTime}\",  \"False\" )",
+        "query": "gr_pie(\"GUARDRAIL 5\",\"{RunTime}\",  \"False\" )",
         "size": 4,
         "title": "Guardrail 5 Recommended Compliance",
         "timeContext": {
@@ -1083,7 +1083,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1176,7 +1176,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie56(\"GUARDRAIL 6\",\"{RunTime}\",  \"True\" )",
+        "query": "gr_pie(\"GUARDRAIL 6\",\"{RunTime}\",  \"True\" )",
         "size": 4,
         "title": "Guardrail 6 Mandatory Compliance",
         "timeContext": {
@@ -1184,7 +1184,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1217,7 +1217,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie56(\"GUARDRAIL 6\",\"{RunTime}\",  \"False\" )",
+        "query": "gr_pie(\"GUARDRAIL 6\",\"{RunTime}\",  \"False\" )",
         "size": 4,
         "title": "Guardrail 6 Recommended Compliance",
         "timeContext": {
@@ -1225,7 +1225,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1317,7 +1317,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 7\",\"{RunTime}\",  \"True\" )",
+        "query": "gr_pie(\"GUARDRAIL 7\",\"{RunTime}\",  \"True\" )",
         "size": 4,
         "title": "Guardrail 7 Mandatory Compliance",
         "timeContext": {
@@ -1325,7 +1325,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1358,7 +1358,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 7\",\"{RunTime}\",  \"False\" )",
+        "query": "gr_pie(\"GUARDRAIL 7\",\"{RunTime}\",  \"False\" )",
         "size": 4,
         "title": "Guardrail 7 Recommended Compliance",
         "timeContext": {
@@ -1366,7 +1366,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1466,7 +1466,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1507,7 +1507,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1607,7 +1607,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 9\",\"{RunTime}\",  \"True\" )",
+        "query": "gr_pie(\"GUARDRAIL 9\",\"{RunTime}\",  \"True\" )",
         "size": 4,
         "title": "Guardrail 9 Mandatory Compliance",
         "timeContext": {
@@ -1615,7 +1615,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1648,7 +1648,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 9\",\"{RunTime}\",  \"False\" )",
+        "query": "gr_pie(\"GUARDRAIL 9\",\"{RunTime}\",  \"False\" )",
         "size": 4,
         "title": "Guardrail 9 Recommended Compliance",
         "timeContext": {
@@ -1656,7 +1656,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1749,7 +1749,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 10\",\"{RunTime}\",  \"True\" )",
+        "query": "gr_pie(\"GUARDRAIL 10\",\"{RunTime}\",  \"True\" )",
         "size": 4,
         "title": "Guardrail 10 Mandatory Compliance",
         "timeContext": {
@@ -1757,7 +1757,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1790,7 +1790,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 10\",\"{RunTime}\",  \"False\" )",
+        "query": "gr_pie(\"GUARDRAIL 10\",\"{RunTime}\",  \"False\" )",
         "size": 4,
         "title": "Guardrail 10 Recommended Compliance",
         "timeContext": {
@@ -1798,7 +1798,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1898,7 +1898,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 11\",\"{RunTime}\",  \"True\" )",
+        "query": "gr_pie(\"GUARDRAIL 11\",\"{RunTime}\",  \"True\" )",
         "size": 4,
         "title": "Guardrail 11 Mandatory Compliance",
         "timeContext": {
@@ -1906,7 +1906,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -1939,7 +1939,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 11\",\"{RunTime}\",  \"False\" )",
+        "query": "gr_pie(\"GUARDRAIL 11\",\"{RunTime}\",  \"False\" )",
         "size": 4,
         "title": "Guardrail 11 Recommended Compliance",
         "timeContext": {
@@ -1947,7 +1947,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -2048,7 +2048,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -2089,7 +2089,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -2182,7 +2182,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 13\",\"{RunTime}\",  \"True\" )",
+        "query": "gr_pie(\"GUARDRAIL 13\",\"{RunTime}\",  \"True\" )",
         "size": 4,
         "title": "Guardrail 13 Mandatory Compliance",
         "timeContext": {
@@ -2190,7 +2190,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -2223,7 +2223,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie3(\"GUARDRAIL 13\",\"{RunTime}\",  \"False\" )",
+        "query": "gr_pie(\"GUARDRAIL 13\",\"{RunTime}\",  \"False\" )",
         "size": 4,
         "title": "Guardrail 13 Recommended Compliance",
         "timeContext": {
@@ -2231,7 +2231,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
+        "visualization": "table",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
