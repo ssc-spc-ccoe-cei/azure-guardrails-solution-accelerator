@@ -876,13 +876,6 @@ GuardrailsCompliance_CL
         )
     )
 | project
-    Guardrail=ctrlprefix,
-    GuardrailStatus,
-    Compliant,
-    NonCompliant,
-    NotApplicable,
-    ApplicableItems,
-    TotalItems,
     Message
 '''
     functionAlias: 'gr_pie'
@@ -920,7 +913,7 @@ union
         case(
             NonCompliant > 0, "Non-compliant Guardrails",
             Compliant + NotApplicable > 0, "Compliant Guardrails",
-            "Excluded")
+            "Not Applicable Guardrails")
 
 | summarize Total=count() by GuardrailStatus
     '''
