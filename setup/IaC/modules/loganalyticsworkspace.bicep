@@ -858,24 +858,31 @@ GuardrailsCompliance_CL
 | extend Message =
     case(
         TotalItems == 0,
-            strcat(ctrlprefix, ": No applicable mandatory items."),
+            strcat(ctrlprefix, ": No applicable items."),
 
         ApplicableItems == 0,
             strcat(
                 ctrlprefix,
-                ": 0 compliant mandatory items out of 0 applicable mandatory items."
+                ": 0 compliant items out of 0 applicable items."
             ),
 
         strcat(
             ctrlprefix,
             ": ",
             tostring(Compliant),
-            " compliant mandatory items out of ",
+            " compliant items out of ",
             tostring(ApplicableItems),
-            " applicable mandatory items."
+            " applicable items."
         )
     )
 | project
+    Guardrail=ctrlprefix,
+    GuardrailStatus,
+    Compliant,
+    NonCompliant,
+    NotApplicable,
+    ApplicableItems,
+    TotalItems,
     Message
 '''
     functionAlias: 'gr_pie'
