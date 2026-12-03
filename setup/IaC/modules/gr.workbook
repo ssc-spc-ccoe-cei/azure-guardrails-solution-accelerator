@@ -2334,6 +2334,69 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
+        "query": "gr_bar_all(\"{RunTime}\",  \"True\" )",
+        "size": 3,
+        "title": "Overall Mandatory Compliance per Item Ratio",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Status",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Total",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 2
+              }
+            }
+          },
+          "showBorder": true
+        },
+        "chartSettings": {
+          "showLegend": true,
+          "createOtherGroup": null,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Compliant Items",
+              "color": "green"
+            },
+            {
+              "seriesName": "Non-compliant Items",
+              "color": "redBright"
+            },
+            {
+              "seriesName": "Not Applicable Items",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      "conditionalVisibility": {
+        "parameterName": "selectedTab",
+        "comparison": "isEqualTo",
+        "value": "summary"
+      },
+      "name": "Overall Mandatory Compliance Summary",
+      "styleSettings": {
+        "showBorder": true
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
         "query": "gr_pie_all(\"{RunTime}\",  \"False\" )",
         "size": 3,
         "title": "Overall Recommended Compliance",
@@ -2378,6 +2441,76 @@
             },
             {
               "seriesName": "Not Applicable Guardrails",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      "conditionalVisibilities": [
+            {
+            "parameterName": "selectedTab",
+            "comparison": "isEqualTo",
+            "value": "summary"
+            },
+            {
+            "parameterName": "RequiredYesNo",
+            "comparison": "isEqualTo",
+            "value": "Other"
+            }
+       ],
+       "name": "Overall Recommended Compliance Summary",
+       "styleSettings": {
+         "showBorder": true
+       }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "gr_bar_all(\"{RunTime}\",  \"False\" )",
+        "size": 3,
+        "title": "Overall Recommended Compliance per Item Ratio",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "barchart",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Status",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Total",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 2
+              }
+            }
+          },
+          "showBorder": true
+        },
+        "chartSettings": {
+          "showLegend": true,
+          "createOtherGroup": null,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Compliant Items",
+              "color": "blue"
+            },
+            {
+              "seriesName": "Non-compliant Items",
+              "color": "orange"
+            },
+            {
+              "seriesName": "Not Applicable Items",
               "color": "gray"
             }
           ]

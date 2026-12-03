@@ -930,31 +930,61 @@ union
   }
 }
 
-resource gr_guardrail_message 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
-  name: 'gr_guardrail_message'
+resource grbar 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
+  name: 'gr_bar'
   parent: guardrailsLogAnalytics
   properties: {
     category: 'gr_functions'
-    displayName: 'gr_guardrail_message'
+    displayName: 'gr_bar'
     // NOTE: No interpolation used inside this query block. 
     query: '''
 GuardrailsCompliance_CL
-| where column_ifexists("ReportTime_s","") == ReportTime
-| where column_ifexists("Required_s","") == tostring(Required)
-| where column_ifexists("ControlName_s","") has ctrlprefix
-| summarize
-    Compliant=countif(column_ifexists("ComplianceStatus_b", bool(null)) == true),
-    NonCompliant=countif(column_ifexists("ComplianceStatus_b", bool(null)) == false),
-    NotApplicable=countif(isnull(column_ifexists("ComplianceStatus_b", bool(null))))
-| extend Total = Compliant + NonCompliant + NotApplicable
-| extend Guardrail = ctrlprefix
+| where column_ifexists("ReportTime_s", "") == ReportTime
+  and column_ifexists("Required_s", "") == tostring(Required)
+  and column_ifexists("ControlName_s", "") has ctrlprefix
+| extend Status = case(
+      column_ifexists("ComplianceStatus_b", bool(null)) == true,  'Compliant Items',
+      column_ifexists("ComplianceStatus_b", bool(null)) == false, 'Non-compliant Items',
+      'Not Applicable Items'
+  ),
+  Title = 'Items by Compliance'
+| summarize Total = count() by Status, Title
 '''
-    functionAlias: 'gr_guardrail_message'
+    functionAlias: 'gr_bar'
     functionParameters: 'ctrlprefix:string, ReportTime:string, Required:string'
     version: 2
   }
 } 
 
+resource grbarall 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
+  name: 'gr_bar_all'
+  parent: guardrailsLogAnalytics
+  properties: {
+    category: 'gr_functions'
+    displayName: 'gr_bar_all'
+    // NOTE: No interpolation used inside this query block. 
+    query: '''
+union 
+    gr_bar("GUARDRAIL 1",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 2",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 3",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 4",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 5",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 6",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 7",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 8",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 9",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 10",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 11",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 12",ReportTime,  Required ),
+    gr_bar("GUARDRAIL 13",ReportTime,  Required )
+| summarize Total = sum(Total) by Status, Title
+    '''
+    functionAlias: 'gr_bar_all'
+    functionParameters: 'ReportTime:string, Required:string'
+    version: 2
+  }
+} 
 
 resource f1 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
   name: 'gr_geturl'
