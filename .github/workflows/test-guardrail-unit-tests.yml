@@ -12,8 +12,6 @@ on:
 jobs:
   pester-tests:
     runs-on: windows-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +23,9 @@ jobs:
       - name: Run Guardrail Unit Tests
         shell: pwsh
         run: |
+          # Override GitHub Actions default ($ErrorActionPreference = 'Stop')
+          # Source modules use Write-Error for non-terminating errors;
+          # 'Stop' would turn those into terminating exceptions.
           $ErrorActionPreference = 'Continue'
           $config = New-PesterConfiguration
           $config.Run.Path = "test"
