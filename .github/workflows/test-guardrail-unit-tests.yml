@@ -33,14 +33,17 @@ jobs:
       - name: Run Guardrail Unit Tests
         shell: pwsh
         run: |
+          # Override GitHub Actions default ($ErrorActionPreference = 'Stop')
+          # Source modules use Write-Error for non-terminating errors;
+          # 'Stop' would turn those into terminating exceptions.
           $ErrorActionPreference = 'Continue'
           $config = New-PesterConfiguration
-          $config.Run.Path = 'test'
+          $config.Run.Path = "test"
           $config.Run.Exit = $true
-          $config.Output.Verbosity = 'Detailed'
+          $config.Output.Verbosity = "Detailed"
           $config.TestResult.Enabled = $true
-          $config.TestResult.OutputFormat = 'NUnitXml'
-          $config.TestResult.OutputPath = 'test-results/guardrails.xml'
+          $config.TestResult.OutputFormat = "NUnitXml"
+          $config.TestResult.OutputPath = "test-results/guardrails.xml"
           Invoke-Pester -Configuration $config
 
       - name: Upload Test Results
