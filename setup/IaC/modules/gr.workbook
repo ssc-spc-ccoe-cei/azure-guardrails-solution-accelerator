@@ -264,7 +264,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 1\",\"{RunTime}\",  \"True\" )| project Message=strcat('### ✅ ', Message)",
+        "query": "gr_pie(\"GUARDRAIL 1\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Guardrail 1 Mandatory Compliance",
         "timeContext": {
@@ -272,7 +272,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "markdown",
+        "visualization": "text",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -313,7 +313,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "markdown",
+        "visualization": "tiles",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -478,7 +478,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 2\",\"{RunTime}\",  \"True\" )| project Message=strcat('<div style=\"background:#107C10;color:white;padding:15px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;\">', Message, '</div>')",
+        "query": "gr_pie(\"GUARDRAIL 2\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Guardrail 2 Mandatory Compliance",
         "timeContext": {
@@ -486,7 +486,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "markdown",
+        "visualization": "text",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -519,7 +519,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 2\",\"{RunTime}\",  \"False\" )| extend Message=case(NonCompliant > 0, strcat('<div style=\"background:#D13438;color:white;padding:15px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;\">❌ ', Message, '</div>'), strcat('<div style=\"background:#107C10;color:white;padding:15px;border-radius:8px;font-size:18px;font-weight:bold;text-align:center;\">✅ ', Message, '</div>')) | project Message",
+        "query": "gr_pie(\"GUARDRAIL 2\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
         "title": "Guardrail 2 Recommended Compliance",
         "timeContext": {
@@ -527,7 +527,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "markdown",
+        "visualization": "text",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -751,7 +751,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 3\",\"{RunTime}\",  \"True\" )| | project Message=strcat('<div style=\"background:#004E8C;color:white;padding:20px;border-radius:8px;font-size:24px;font-weight:bold;text-align:center;line-height:1.4;\">', Message, '</div>')",
+        "query": "gr_pie(\"GUARDRAIL 3\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Guardrail 3 Mandatory Compliance",
         "timeContext": {
@@ -759,7 +759,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "markdown",
+        "visualization": "text",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -2397,7 +2397,7 @@
     },
     {
       "type": 3,
-      "customWidth": "70",
+      "customWidth": "60",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie_all(\"{RunTime}\",  \"False\" )",
@@ -2468,7 +2468,7 @@
     },
     {
       "type": 3,
-      "customWidth": "30",
+      "customWidth": "40",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_bar_all(\"{RunTime}\",  \"False\" )",

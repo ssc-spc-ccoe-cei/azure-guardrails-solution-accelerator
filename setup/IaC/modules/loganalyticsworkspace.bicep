@@ -858,17 +858,12 @@ GuardrailsCompliance_CL
 | extend Message =
     case(
         TotalItems == 0,
-            strcat(ctrlprefix, ": No applicable items."),
+            strcat("No applicable items."),
 
         ApplicableItems == 0,
-            strcat(
-                ctrlprefix,
-                ": 0 compliant items out of 0 applicable items."
-            ),
+            strcat("0 compliant items out of 0 applicable items."),
 
         strcat(
-            ctrlprefix,
-            ": ",
             tostring(Compliant),
             " compliant items out of ",
             tostring(ApplicableItems),
