@@ -313,7 +313,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "tiles",
+        "visualization": "text",
         "chartSettings": {
           "showLegend": true,
           "seriesLabelSettings": [
@@ -2269,7 +2269,7 @@
     },
     {
       "type": 3,
-      "customWidth": "60",
+      "customWidth": "65",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie_all(\"{RunTime}\",  \"True\" )",
@@ -2332,72 +2332,147 @@
       }
     },
     {
-      "type": 3,
-      "customWidth": "40",
+      "type": 12,
+      "customWidth": "45",
+      "name": "Mandatory Compliance Group",
       "content": {
-        "version": "KqlItem/1.0",
-        "query": "gr_bar_all(\"{RunTime}\",  \"True\" )",
-        "size": 4,
-        "title": "Overall Mandatory Compliance per Item Ratio",
-        "timeContext": {
-          "durationMs": 2592000000
-        },
-        "queryType": 0,
-        "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "barchart",
-        "tileSettings": {
-          "titleContent": {
-            "columnMatch": "Status",
-            "formatter": 1
-          },
-          "leftContent": {
-            "columnMatch": "Total",
-            "formatter": 12,
-            "formatOptions": {
-              "palette": "auto"
+      "version": "GroupItem/1.0",
+      "groupType": "editable"
+      },
+      "items": [
+        {
+          "type": 3,
+          "customWidth": "100",
+          "content": {
+            "version": "KqlItem/1.0",
+            "query": "gr_bar_all(\"{RunTime}\",  \"True\" )",
+            "size": 4,
+            "title": "Overall Mandatory Compliance per Item Ratio",
+            "timeContext": {
+              "durationMs": 2592000000
             },
-            "numberFormat": {
-              "unit": 17,
-              "options": {
-                "style": "decimal",
-                "maximumFractionDigits": 2
-              }
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces",
+            "visualization": "barchart",
+            "tileSettings": {
+              "titleContent": {
+                "columnMatch": "Status",
+                "formatter": 1
+              },
+              "leftContent": {
+                "columnMatch": "Total",
+                "formatter": 12,
+                "formatOptions": {
+                  "palette": "auto"
+                },
+                "numberFormat": {
+                  "unit": 17,
+                  "options": {
+                    "style": "decimal",
+                    "maximumFractionDigits": 2
+                  }
+                }
+              },
+              "showBorder": true
+            },
+            "chartSettings": {
+              "showLegend": true,
+              "createOtherGroup": null,
+              "seriesLabelSettings": [
+                {
+                  "seriesName": "Compliant Items",
+                  "color": "green"
+                },
+                {
+                  "seriesName": "Non-compliant Items",
+                  "color": "redBright"
+                },
+                {
+                  "seriesName": "Not Applicable Items",
+                  "color": "gray"
+                }
+              ]
             }
           },
-          "showBorder": true
+          "conditionalVisibility": {
+            "parameterName": "selectedTab",
+            "comparison": "isEqualTo",
+            "value": "summary"
+          },
+          "name": "Overall Mandatory Compliance Summary",
+          "styleSettings": {
+            "showBorder": true
+          }
         },
-        "chartSettings": {
-          "showLegend": true,
-          "createOtherGroup": null,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
+        {
+          "type": 3,
+          "customWidth": "100",
+          "content": {
+            "version": "KqlItem/1.0",
+            "query": "gr_bar_all(\"{RunTime}\",  \"True\" )",
+            "size": 4,
+            "title": "Overall Mandatory Compliance per Item Ratio",
+            "timeContext": {
+              "durationMs": 2592000000
             },
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
+            "queryType": 0,
+            "resourceType": "microsoft.operationalinsights/workspaces",
+            "visualization": "text",
+            "tileSettings": {
+              "titleContent": {
+                "columnMatch": "Status",
+                "formatter": 1
+              },
+              "leftContent": {
+                "columnMatch": "Total",
+                "formatter": 12,
+                "formatOptions": {
+                  "palette": "auto"
+                },
+                "numberFormat": {
+                  "unit": 17,
+                  "options": {
+                    "style": "decimal",
+                    "maximumFractionDigits": 2
+                  }
+                }
+              },
+              "showBorder": true
             },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
+            "chartSettings": {
+              "showLegend": true,
+              "createOtherGroup": null,
+              "seriesLabelSettings": [
+                {
+                  "seriesName": "Compliant Items",
+                  "color": "green"
+                },
+                {
+                  "seriesName": "Non-compliant Items",
+                  "color": "redBright"
+                },
+                {
+                  "seriesName": "Not Applicable Items",
+                  "color": "gray"
+                }
+              ]
             }
-          ]
+          },
+          "conditionalVisibility": {
+            "parameterName": "selectedTab",
+            "comparison": "isEqualTo",
+            "value": "summary"
+          },
+          "name": "Overall Mandatory Compliance Summary",
+          "styleSettings": {
+            "showBorder": true
+          }
         }
-      },
-      "conditionalVisibility": {
-        "parameterName": "selectedTab",
-        "comparison": "isEqualTo",
-        "value": "summary"
-      },
-      "name": "Overall Mandatory Compliance Summary",
-      "styleSettings": {
-        "showBorder": true
-      }
+      ]
     },
     {
       "type": 3,
-      "customWidth": "60",
+      "customWidth": "55",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie_all(\"{RunTime}\",  \"False\" )",
@@ -2468,7 +2543,7 @@
     },
     {
       "type": 3,
-      "customWidth": "40",
+      "customWidth": "45",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_bar_all(\"{RunTime}\",  \"False\" )",
@@ -2479,7 +2554,7 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "barchart",
+        "visualization": "honeycomb",
         "tileSettings": {
           "titleContent": {
             "columnMatch": "Status",
@@ -2537,6 +2612,290 @@
          "showBorder": true
        }
     },
+    {
+      "type": 3,
+      "customWidth": "55",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "gr_pie_all(\"{RunTime}\",  \"False\" )",
+        "size": 3,
+        "title": "Overall Recommended Compliance",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "areachart",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Status",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Total",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 2
+              }
+            }
+          },
+          "showBorder": true
+        },
+        "chartSettings": {
+          "showLegend": true,
+          "createOtherGroup": null,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Compliant Guardrails",
+              "color": "blue"
+            },
+            {
+              "seriesName": "Non-compliant Guardrails",
+              "color": "orange"
+            },
+            {
+              "seriesName": "Not Applicable Guardrails",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      "conditionalVisibilities": [
+            {
+            "parameterName": "selectedTab",
+            "comparison": "isEqualTo",
+            "value": "summary"
+            },
+            {
+            "parameterName": "RequiredYesNo",
+            "comparison": "isEqualTo",
+            "value": "Other"
+            }
+       ],
+       "name": "Overall Recommended Compliance Summary",
+       "styleSettings": {
+         "showBorder": true
+       }
+    },
+    {
+      "type": 3,
+      "customWidth": "45",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "gr_bar_all(\"{RunTime}\",  \"False\" )",
+        "size": 4,
+        "title": "Overall Recommended Compliance per Item Ratio",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "linechart",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Status",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Total",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 2
+              }
+            }
+          },
+          "showBorder": true
+        },
+        "chartSettings": {
+          "showLegend": true,
+          "createOtherGroup": null,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Compliant Items",
+              "color": "blue"
+            },
+            {
+              "seriesName": "Non-compliant Items",
+              "color": "orange"
+            },
+            {
+              "seriesName": "Not Applicable Items",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      "conditionalVisibilities": [
+            {
+            "parameterName": "selectedTab",
+            "comparison": "isEqualTo",
+            "value": "summary"
+            },
+            {
+            "parameterName": "RequiredYesNo",
+            "comparison": "isEqualTo",
+            "value": "Other"
+            }
+       ],
+       "name": "Overall Recommended Compliance Summary",
+       "styleSettings": {
+         "showBorder": true
+       }
+    },
+    {
+      "type": 3,
+      "customWidth": "55",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "gr_pie_all(\"{RunTime}\",  \"False\" )",
+        "size": 3,
+        "title": "Overall Recommended Compliance",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "graph",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Status",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Total",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 2
+              }
+            }
+          },
+          "showBorder": true
+        },
+        "chartSettings": {
+          "showLegend": true,
+          "createOtherGroup": null,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Compliant Guardrails",
+              "color": "blue"
+            },
+            {
+              "seriesName": "Non-compliant Guardrails",
+              "color": "orange"
+            },
+            {
+              "seriesName": "Not Applicable Guardrails",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      "conditionalVisibilities": [
+            {
+            "parameterName": "selectedTab",
+            "comparison": "isEqualTo",
+            "value": "summary"
+            },
+            {
+            "parameterName": "RequiredYesNo",
+            "comparison": "isEqualTo",
+            "value": "Other"
+            }
+       ],
+       "name": "Overall Recommended Compliance Summary",
+       "styleSettings": {
+         "showBorder": true
+       }
+    },
+    {
+      "type": 3,
+      "customWidth": "45",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "gr_bar_all(\"{RunTime}\",  \"False\" )",
+        "size": 4,
+        "title": "Overall Recommended Compliance per Item Ratio",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "scatterchart",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Status",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Total",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 2
+              }
+            }
+          },
+          "showBorder": true
+        },
+        "chartSettings": {
+          "showLegend": true,
+          "createOtherGroup": null,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Compliant Items",
+              "color": "blue"
+            },
+            {
+              "seriesName": "Non-compliant Items",
+              "color": "orange"
+            },
+            {
+              "seriesName": "Not Applicable Items",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      "conditionalVisibilities": [
+            {
+            "parameterName": "selectedTab",
+            "comparison": "isEqualTo",
+            "value": "summary"
+            },
+            {
+            "parameterName": "RequiredYesNo",
+            "comparison": "isEqualTo",
+            "value": "Other"
+            }
+       ],
+       "name": "Overall Recommended Compliance Summary",
+       "styleSettings": {
+         "showBorder": true
+       }
+    },   
     {
       "type": 3,
       "name": "Overall Compliance Status",
