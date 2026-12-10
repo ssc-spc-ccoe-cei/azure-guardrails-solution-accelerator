@@ -8,7 +8,7 @@ ___________________________________________________________________
 ## $${\color{Red} Avis \space : Deuxième \space version \space beta \space 5.0.0 \space }$$
 La version actuelle (v5.0.0beta3) disponible fait l'objet de tests opérationnels. Elle a passé avec succès tous les tests unitaires et les tests d'intégration, mais elle nécessite toujours une révision active.
 
-Comme il s'agit d'une version beta, veuillez l'installer avec précaution. Vous pouvez toujours utiliser la version 3.0.1 dans l'intervalle. L'étiquette alpha sera supprimée une fois l'examen final terminé.
+Comme il s'agit d'une version beta, veuillez l'installer avec précaution. Vous pouvez toujours utiliser la version 4.0.0 dans l'intervalle. L'étiquette alpha sera supprimée une fois l'examen final terminé.
 
 
 ----------------------------------------------------------------------
