@@ -2418,7 +2418,7 @@
             "customWidth": "100",
             "content": {
               "version": "KqlItem/1.0",
-              "query": "gr_bar_all("{RunTime}", "True") |summarize  Compliant = sumif(Total, Status == "Compliant Items"),  NonCompliant = sumif(Total, Status == "Non-compliant Items"),   NotApplicable = sumif(Total, Status == "Not Applicable Items")| extend TotalItems = Compliant + NonCompliant + NotApplicable |project Message=strcat('**',tostring(Compliant), '** out of** ', tostring(TotalItems), ' **items are compliant**')",
+              "query": "gr_bar_all(\"{RunTime}\", \"True\") |summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant Items\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend TotalItems = Compliant + NonCompliant + NotApplicable |project Message=strcat('**',tostring(Compliant), '** out of** ', tostring(TotalItems), ' **items are compliant')",
               "size": 4,
               "title": "Overall Mandatory Compliance per Item Ratio",
               "timeContext": {
@@ -2428,7 +2428,173 @@
               "resourceType": "microsoft.operationalinsights/workspaces",
               "visualization": "card",
               "textSettings": {
-                "style": "markdown
+                "style": "markdown"
+              }
+            },
+            "conditionalVisibility": {
+              "parameterName": "selectedTab",
+              "comparison": "isEqualTo",
+              "value": "summary"
+            },
+            "name": "Overall Mandatory Compliance Summary",
+            "styleSettings": {
+              "showBorder": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 3,
+      "customWidth": "55",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "gr_pie_all(\"{RunTime}\",  \"True\" )",
+        "size": 3,
+        "title": "Overall Mandatory Compliance",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces",
+        "visualization": "piechart",
+        "tileSettings": {
+          "titleContent": {
+            "columnMatch": "Status",
+            "formatter": 1
+          },
+          "leftContent": {
+            "columnMatch": "Total",
+            "formatter": 12,
+            "formatOptions": {
+              "palette": "auto"
+            },
+            "numberFormat": {
+              "unit": 17,
+              "options": {
+                "style": "decimal",
+                "maximumFractionDigits": 2
+              }
+            }
+          },
+          "showBorder": true
+        },
+        "chartSettings": {
+          "showLegend": true,
+          "createOtherGroup": null,
+          "seriesLabelSettings": [
+            {
+              "seriesName": "Compliant Guardrails",
+              "color": "green"
+            },
+            {
+              "seriesName": "Non-compliant Guardrails",
+              "color": "redBright"
+            },
+            {
+              "seriesName": "Not Applicable Guardrails",
+              "color": "gray"
+            }
+          ]
+        }
+      },
+      "conditionalVisibility": {
+        "parameterName": "selectedTab",
+        "comparison": "isEqualTo",
+        "value": "summary"
+      },
+      "name": "Overall Mandatory Compliance Summary",
+      "styleSettings": {
+        "showBorder": true
+      }
+    },
+    {
+      "type": 12,
+      "customWidth": "45",
+      "name": "Mandatory Compliance Group",
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "loadType": "always",
+        "items": [
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "gr_bar_all(\"{RunTime}\",  \"True\" )",
+              "size": 4,
+              "title": "Overall Mandatory Compliance per Item Ratio",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "barchart",
+              "noDataMessage": "No compliance items found for the selected Report Time",
+              "chartSettings": {
+                "categoryLabelSettings": {
+                  "show": true
+                },
+                "seriesLabelSettings": [
+                  {
+                    "columnName": "Total",
+                    "label": "Items"
+                  }
+                ]
+              },
+              "conditionalFormats": [
+                {
+                  "columnId": "Status",
+                  "operator": "==",
+                  "value": "Compliant Items",
+                  "result": {
+                    "backgroundColor": "green"
+                  }
+                },
+                {
+                  "columnId": "Status",
+                  "operator": "==",
+                  "value": "Non-compliant Items",
+                  "result": {
+                    "backgroundColor": "redBright"
+                  }
+                },
+                {
+                  "columnId": "Status",
+                  "operator": "==",
+                  "value": "Not Applicable Items",
+                  "result": {
+                    "backgroundColor": "gray"
+                  }
+                }
+              ]
+            },
+            "conditionalVisibility": {
+              "parameterName": "selectedTab",
+              "comparison": "isEqualTo",
+              "value": "summary"
+            },
+            "name": "Overall Mandatory Compliance Summary",
+            "styleSettings": {
+              "showBorder": true
+            }
+          },
+          {
+            "type": 3,
+            "customWidth": "100",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "gr_bar_all(\"{RunTime}\", \"True\") |summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant Items\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend TotalItems = Compliant + NonCompliant + NotApplicable |project Message=strcat('**',tostring(Compliant), '** out of** ', tostring(TotalItems), ' **items are compliant')",
+              "size": 4,
+              "title": "Overall Mandatory Compliance per Item Ratio",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "card",
+              "textSettings": {
+                "style": "markdown"
               }
             },
             "conditionalVisibility": {
