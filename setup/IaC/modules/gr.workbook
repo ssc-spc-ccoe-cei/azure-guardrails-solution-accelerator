@@ -2344,34 +2344,63 @@
             "type": 3,
             "content": {
               "version": "KqlItem/1.0",
-              "query": "gr_bar_all(\"{RunTime}\",  \"True\" )| project Status, Total = tolong(Total)\n| extend Compliant = iff(Status == \"Compliant Items\", Total, long(null)),\n         NonCompliant = iff(Status == \"Non-compliant Items\", Total, long(null)),\n         NotApplicable = iff(Status == \"Not Applicable Items\", Total, long(null))\n| project Status, Compliant, NonCompliant, NotApplicable\n| render barchart with (kind=stacked)",
-              "size": 4,
+              "query": "let Results = materialize (\n gr_bar_all(\"{RunTime}\",  \"True\" )| project Status, Total = tolong(Total)\n); \nlet HasData = toscalar(Results | count ) > 0; \nResults\n|union (datatable(Status:string, Total:long)\n[\"Compliant Items\", 0, \"Non-compliant Items\", 0, \"Not Applicable Items\",0])\n|where HasData \n|summarize Total = sum(Total) by Status\n|extend Compliant = iff(Status == \"Compliant Items\", Total, 0)\n|extend NonCompliant = iff(Status == \"Non-compliant Items\", Total, 0)\n|extend NotApplicable = iff(Status == \"Not Applicable Items\", Total, 0)\n|extend SortOrder = case (Status == \"Compliant Items\", 1, Status == \"Non-compliant Items\", 2, 3) \n|order by SortOrder asc\n|project Status, Total, Compliant, NonCompliant, NotApplicable",
+              "size": 3,
               "title": "Overall Mandatory Compliance per Item Ratio",
               "timeContext": {
                 "durationMs": 2592000000
               },
               "queryType": 0,
               "resourceType": "microsoft.operationalinsights/workspaces",
-              "visualization": "barchart",
-              "noDataMessage": "No compliance items found for the selected Report Time and Required value.",
-              "chartSettings": {
-                "seriesLabelSettings": [
+              "visualization": "table",
+              "noDataMessage": "No compliance items found for the selected Report Time",
+              "gridSettings": {
+                "formatters": [
                   {
-                    "seriesName": "Compliant",
-                    "label": "Compliant Items",
-                    "color": "green"
+                    "columnMatch": "Status",
+                    "formatter": 1,
+                    "formatOptions": {
+                      "customColumnWidthSetting": "35%"
+                    }
                   },
                   {
-                    "seriesName": "NonCompliant",
-                    "label": "Non-compliant Items",
-                    "color": "redBright"
+                    "columnMatch": "Total",
+                    "formatter": 22,
+                    "formatOptions": {
+                      "compositeBarSettings": {
+                        "labelText": "[\"Total\"]",
+                        "columnSettings": [
+                          {
+                            "columnName": "Compliant",
+                            "color": "green"
+                          },
+                          {
+                            "columnName": "NonCompliant",
+                            "color": "redBright"
+                          },
+                          {
+                            "columnName": "NotApplicable",
+                            "color": "gray"
+                          }
+                        ]
+                      },
+                      "customColumnWidthSetting": "65%"
+                    }
                   },
                   {
-                    "seriesName": "NotApplicable",
-                    "label": "Not Applicable Items",
-                    "color": "gray"
+                    "columnMatch": "Compliant",
+                    "formatter": 5
+                  },
+                  {
+                    "columnMatch": "NonCompliant",
+                    "formatter": 5
+                  },
+                  {
+                    "columnMatch": "NotApplicable",
+                    "formatter": 5
                   }
-                ]
+                ],
+                "filter": false
               }
             },
             "conditionalVisibility": {
@@ -2389,7 +2418,7 @@
             "customWidth": "100",
             "content": {
               "version": "KqlItem/1.0",
-              "query": "gr_bar_all(\"{RunTime}\",  \"True\" )",
+              "query": "gr_bar_all("{RunTime}", "True") |summarize  Compliant = sumif(Total, Status == "Compliant Items"),  NonCompliant = sumif(Total, Status == "Non-compliant Items"),   NotApplicable = sumif(Total, Status == "Not Applicable Items")| extend TotalItems = Compliant + NonCompliant + NotApplicable |project Message=strcat('**',tostring(Compliant), '** out of** ', tostring(TotalItems), ' **items are compliant**')",
               "size": 4,
               "title": "Overall Mandatory Compliance per Item Ratio",
               "timeContext": {
@@ -2397,45 +2426,9 @@
               },
               "queryType": 0,
               "resourceType": "microsoft.operationalinsights/workspaces",
-              "visualization": "text",
-              "tileSettings": {
-                "titleContent": {
-                  "columnMatch": "Status",
-                  "formatter": 1
-                },
-                "leftContent": {
-                  "columnMatch": "Total",
-                  "formatter": 12,
-                  "formatOptions": {
-                    "palette": "auto"
-                  },
-                  "numberFormat": {
-                    "unit": 17,
-                    "options": {
-                      "style": "decimal",
-                      "maximumFractionDigits": 2
-                    }
-                  }
-                },
-                "showBorder": true
-              },
-              "chartSettings": {
-                "showLegend": true,
-                "createOtherGroup": null,
-                "seriesLabelSettings": [
-                  {
-                    "seriesName": "Compliant Items",
-                    "color": "green"
-                  },
-                  {
-                    "seriesName": "Non-compliant Items",
-                    "color": "redBright"
-                  },
-                  {
-                    "seriesName": "Not Applicable Items",
-                    "color": "gray"
-                  }
-                ]
+              "visualization": "card",
+              "textSettings": {
+                "style": "markdown
               }
             },
             "conditionalVisibility": {
@@ -2527,7 +2520,7 @@
       "customWidth": "45",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_bar_all(\"{RunTime}\",  \"False\" )| summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant tems\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend Total = Compliant + NonCompliant + NotApplicable",
+        "query": "gr_bar_all(\"{RunTime}\",  \"False\" )| summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant Items\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend Total = Compliant + NonCompliant + NotApplicable",
         "size": 4,
         "title": "Overall Recommended Compliance per Item Ratio",
         "timeContext": {
@@ -2547,11 +2540,11 @@
                   "columnSettings": [
                     {
                       "columnName": "Compliant",
-                      "color": "green"
+                      "color": "blue"
                     },
                     {
                       "columnName": "NonCompliant",
-                      "color": "redBright"
+                      "color": "orange"
                     },
                     {
                       "columnName": "NotApplicable",
