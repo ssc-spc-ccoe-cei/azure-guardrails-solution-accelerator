@@ -262,6 +262,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 1\",\"{RunTime}\",  \"True\" )| project Message",
@@ -272,23 +273,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -303,6 +290,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 1\",\"{RunTime}\",  \"False\" )| project Message",
@@ -313,23 +301,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -476,6 +450,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 2\",\"{RunTime}\",  \"True\" )| project Message",
@@ -486,23 +461,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -517,6 +478,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 2\",\"{RunTime}\",  \"False\" )| project Message",
@@ -527,23 +489,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -749,6 +697,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 3\",\"{RunTime}\",  \"True\" )| project Message",
@@ -759,23 +708,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -790,6 +725,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 3\",\"{RunTime}\",  \"False\" )| project Message",
@@ -800,23 +736,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -891,6 +813,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 4\",\"{RunTime}\",  \"True\" )| project Message",
@@ -901,23 +824,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -932,6 +841,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 4\",\"{RunTime}\",  \"False\" )| project Message",
@@ -942,23 +852,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1032,6 +928,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 5\",\"{RunTime}\",  \"True\" )| project Message",
@@ -1042,23 +939,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1073,6 +956,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 5\",\"{RunTime}\",  \"False\" )| project Message",
@@ -1083,23 +967,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1174,6 +1044,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 6\",\"{RunTime}\",  \"True\" )| project Message",
@@ -1184,23 +1055,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1215,6 +1072,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 6\",\"{RunTime}\",  \"False\" )| project Message",
@@ -1225,23 +1083,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1315,6 +1159,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 7\",\"{RunTime}\",  \"True\" )| project Message",
@@ -1325,23 +1170,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1356,6 +1187,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 7\",\"{RunTime}\",  \"False\" )| project Message",
@@ -1366,23 +1198,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1456,6 +1274,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 8\",\"{RunTime}\",  \"True\" )| project Message",
@@ -1466,23 +1285,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1497,6 +1302,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 8\",\"{RunTime}\",  \"False\" )| project Message",
@@ -1507,23 +1313,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1605,6 +1397,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 9\",\"{RunTime}\",  \"True\" )| project Message",
@@ -1615,23 +1408,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1646,6 +1425,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 9\",\"{RunTime}\",  \"False\" )| project Message",
@@ -1656,23 +1436,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1747,6 +1513,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 10\",\"{RunTime}\",  \"True\" )| project Message",
@@ -1757,23 +1524,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1788,6 +1541,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 10\",\"{RunTime}\",  \"False\" )| project Message",
@@ -1798,23 +1552,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1896,6 +1636,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 11\",\"{RunTime}\",  \"True\" )| project Message",
@@ -1906,23 +1647,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1937,6 +1664,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 11\",\"{RunTime}\",  \"False\" )| project Message",
@@ -1947,23 +1675,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -2038,6 +1752,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 12\",\"{RunTime}\",  \"True\" )| project Message",
@@ -2048,23 +1763,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -2079,6 +1780,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 12\",\"{RunTime}\",  \"False\" )| project Message",
@@ -2089,23 +1791,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -2180,6 +1868,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 13\",\"{RunTime}\",  \"True\" )| project Message",
@@ -2190,23 +1879,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "green"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -2221,6 +1896,7 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie(\"GUARDRAIL 13\",\"{RunTime}\",  \"False\" )| project Message",
@@ -2231,23 +1907,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "text",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Non-compliant Items",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Compliant Items",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Not Applicable Items",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -2420,173 +2082,6 @@
               "version": "KqlItem/1.0",
               "query": "gr_bar_all(\"{RunTime}\", \"True\") |summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant Items\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend TotalItems = Compliant + NonCompliant + NotApplicable |project Message=strcat('**',tostring(Compliant), '** out of** ', tostring(TotalItems), ' **items are compliant')",
               "size": 4,
-              "title": "Overall Mandatory Compliance per Item Ratio",
-              "timeContext": {
-                "durationMs": 2592000000
-              },
-              "queryType": 0,
-              "resourceType": "microsoft.operationalinsights/workspaces",
-              "visualization": "card",
-              "textSettings": {
-                "style": "markdown"
-              }
-            },
-            "conditionalVisibility": {
-              "parameterName": "selectedTab",
-              "comparison": "isEqualTo",
-              "value": "summary"
-            },
-            "name": "Overall Mandatory Compliance Summary",
-            "styleSettings": {
-              "showBorder": true
-            }
-          }
-        ]
-      }
-    },
-    {
-      "type": 3,
-      "customWidth": "55",
-      "content": {
-        "version": "KqlItem/1.0",
-        "query": "gr_pie_all(\"{RunTime}\",  \"True\" )",
-        "size": 3,
-        "title": "Overall Mandatory Compliance",
-        "timeContext": {
-          "durationMs": 2592000000
-        },
-        "queryType": 0,
-        "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "tileSettings": {
-          "titleContent": {
-            "columnMatch": "Status",
-            "formatter": 1
-          },
-          "leftContent": {
-            "columnMatch": "Total",
-            "formatter": 12,
-            "formatOptions": {
-              "palette": "auto"
-            },
-            "numberFormat": {
-              "unit": 17,
-              "options": {
-                "style": "decimal",
-                "maximumFractionDigits": 2
-              }
-            }
-          },
-          "showBorder": true
-        },
-        "chartSettings": {
-          "showLegend": true,
-          "createOtherGroup": null,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Compliant Guardrails",
-              "color": "green"
-            },
-            {
-              "seriesName": "Non-compliant Guardrails",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Not Applicable Guardrails",
-              "color": "gray"
-            }
-          ]
-        }
-      },
-      "conditionalVisibility": {
-        "parameterName": "selectedTab",
-        "comparison": "isEqualTo",
-        "value": "summary"
-      },
-      "name": "Overall Mandatory Compliance Summary",
-      "styleSettings": {
-        "showBorder": true
-      }
-    },
-    {
-      "type": 12,
-      "customWidth": "45",
-      "name": "Mandatory Compliance Group",
-      "content": {
-        "version": "NotebookGroup/1.0",
-        "groupType": "editable",
-        "loadType": "always",
-        "items": [
-          {
-            "type": 3,
-            "content": {
-              "version": "KqlItem/1.0",
-              "query": "gr_bar_all(\"{RunTime}\",  \"True\" )",
-              "size": 4,
-              "title": "Overall Mandatory Compliance per Item Ratio",
-              "timeContext": {
-                "durationMs": 2592000000
-              },
-              "queryType": 0,
-              "resourceType": "microsoft.operationalinsights/workspaces",
-              "visualization": "barchart",
-              "noDataMessage": "No compliance items found for the selected Report Time",
-              "chartSettings": {
-                "categoryLabelSettings": {
-                  "show": true
-                },
-                "seriesLabelSettings": [
-                  {
-                    "columnName": "Total",
-                    "label": "Items"
-                  }
-                ]
-              },
-              "conditionalFormats": [
-                {
-                  "columnId": "Status",
-                  "operator": "==",
-                  "value": "Compliant Items",
-                  "result": {
-                    "backgroundColor": "green"
-                  }
-                },
-                {
-                  "columnId": "Status",
-                  "operator": "==",
-                  "value": "Non-compliant Items",
-                  "result": {
-                    "backgroundColor": "redBright"
-                  }
-                },
-                {
-                  "columnId": "Status",
-                  "operator": "==",
-                  "value": "Not Applicable Items",
-                  "result": {
-                    "backgroundColor": "gray"
-                  }
-                }
-              ]
-            },
-            "conditionalVisibility": {
-              "parameterName": "selectedTab",
-              "comparison": "isEqualTo",
-              "value": "summary"
-            },
-            "name": "Overall Mandatory Compliance Summary",
-            "styleSettings": {
-              "showBorder": true
-            }
-          },
-          {
-            "type": 3,
-            "customWidth": "100",
-            "content": {
-              "version": "KqlItem/1.0",
-              "query": "gr_bar_all(\"{RunTime}\", \"True\") |summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant Items\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend TotalItems = Compliant + NonCompliant + NotApplicable |project Message=strcat('**',tostring(Compliant), '** out of** ', tostring(TotalItems), ' **items are compliant')",
-              "size": 4,
-              "title": "Overall Mandatory Compliance per Item Ratio",
               "timeContext": {
                 "durationMs": 2592000000
               },
@@ -2682,76 +2177,130 @@
        }
     },
     {
-      "type": 3,
+      "type": 12,
       "customWidth": "45",
+      "name": "Recommended Compliance Group",
       "content": {
-        "version": "KqlItem/1.0",
-        "query": "gr_bar_all(\"{RunTime}\",  \"False\" )| summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant Items\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend Total = Compliant + NonCompliant + NotApplicable",
-        "size": 4,
-        "title": "Overall Recommended Compliance per Item Ratio",
-        "timeContext": {
-          "durationMs": 2592000000
-        },
-        "queryType": 0,
-        "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "table",
-        "gridSettings": {
-          "formatters": [
-            {
-              "columnMatch": "Total",
-              "formatter": 22,
-              "formatOptions": {
-                "compositeBarSettings": {
-                  "labelText": "[\"Total\"] Total Items",
-                  "columnSettings": [
-                    {
-                      "columnName": "Compliant",
-                      "color": "blue"
-                    },
-                    {
-                      "columnName": "NonCompliant",
-                      "color": "orange"
-                    },
-                    {
-                      "columnName": "NotApplicable",
-                      "color": "gray"
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "loadType": "always",
+        "items": [
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Results = materialize (\n gr_bar_all(\"{RunTime}\",  \"False\" )| project Status, Total = tolong(Total)\n); \nlet HasData = toscalar(Results | count ) > 0; \nResults\n|union (datatable(Status:string, Total:long)\n[\"Compliant Items\", 0, \"Non-compliant Items\", 0, \"Not Applicable Items\",0])\n|where HasData \n|summarize Total = sum(Total) by Status\n|extend Compliant = iff(Status == \"Compliant Items\", Total, 0)\n|extend NonCompliant = iff(Status == \"Non-compliant Items\", Total, 0)\n|extend NotApplicable = iff(Status == \"Not Applicable Items\", Total, 0)\n|extend SortOrder = case (Status == \"Compliant Items\", 1, Status == \"Non-compliant Items\", 2, 3) \n|order by SortOrder asc\n|project Status, Total, Compliant, NonCompliant, NotApplicable",
+              "size": 3,
+              "title": "Overall Recommended Compliance per Item Ratio",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No compliance items found for the selected Report Time",
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "Status",
+                    "formatter": 1,
+                    "formatOptions": {
+                      "customColumnWidthSetting": "35%"
                     }
-                  ]
-                },
-                "customColumnWidthSetting": "100%"
+                  },
+                  {
+                    "columnMatch": "Total",
+                    "formatter": 22,
+                    "formatOptions": {
+                      "compositeBarSettings": {
+                        "labelText": "[\"Total\"]",
+                        "columnSettings": [
+                          {
+                            "columnName": "Compliant",
+                            "color": "blue"
+                          },
+                          {
+                            "columnName": "NonCompliant",
+                            "color": "orange"
+                          },
+                          {
+                            "columnName": "NotApplicable",
+                            "color": "gray"
+                          }
+                        ]
+                      },
+                      "customColumnWidthSetting": "65%"
+                    }
+                  },
+                  {
+                    "columnMatch": "Compliant",
+                    "formatter": 5
+                  },
+                  {
+                    "columnMatch": "NonCompliant",
+                    "formatter": 5
+                  },
+                  {
+                    "columnMatch": "NotApplicable",
+                    "formatter": 5
+                  }
+                ],
+                "filter": false
               }
             },
-            {
-              "columnMatch": "Compliant",
-              "formatter": 5
-            },
-            {
-              "columnMatch": "NonCompliant",
-              "formatter": 5
-            },
-            {
-              "columnMatch": "NotApplicable",
-              "formatter": 5
+            "conditionalVisibilities": [
+                  {
+                  "parameterName": "selectedTab",
+                  "comparison": "isEqualTo",
+                  "value": "summary"
+                  },
+                  {
+                  "parameterName": "RequiredYesNo",
+                  "comparison": "isEqualTo",
+                  "value": "Other"
+                  }
+            ],
+            "name": "Overall Recommended Compliance Summary",
+            "styleSettings": {
+              "showBorder": true
             }
-          ]
-        }
-      },
-      "conditionalVisibilities": [
-            {
-            "parameterName": "selectedTab",
-            "comparison": "isEqualTo",
-            "value": "summary"
+          },
+          {
+            "type": 3,
+            "customWidth": "100",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "gr_bar_all(\"{RunTime}\", \"False\") |summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant Items\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend TotalItems = Compliant + NonCompliant + NotApplicable |project Message=strcat('**',tostring(Compliant), '** out of** ', tostring(TotalItems), ' **items are compliant')",
+              "size": 4,
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "card",
+              "textSettings": {
+                "style": "markdown"
+              }
             },
-            {
-            "parameterName": "RequiredYesNo",
-            "comparison": "isEqualTo",
-            "value": "Other"
+            "conditionalVisibilities": [
+                  {
+                  "parameterName": "selectedTab",
+                  "comparison": "isEqualTo",
+                  "value": "summary"
+                  },
+                  {
+                  "parameterName": "RequiredYesNo",
+                  "comparison": "isEqualTo",
+                  "value": "Other"
+                  }
+            ],
+            "name": "Overall Recommended Compliance Summary",
+            "styleSettings": {
+              "showBorder": true
             }
-       ],
-       "name": "Overall Recommended Compliance Summary",
-       "styleSettings": {
-         "showBorder": true
-       }
+          }
+        ]
+      }
     },
     {
       "type": 3,
