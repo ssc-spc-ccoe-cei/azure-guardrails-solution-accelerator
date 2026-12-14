@@ -10,6 +10,7 @@ param newDeployment bool = true
 param updateWorkbook bool = false
 param updateCoreResources bool = false
 param mfaGracePeriod string
+param SecurityLAWResourceId string
 var wb = loadTextContent('gr.workbook')
 var wbWithMfaGrace = replace(wb, '__MFA_GRACE_PERIOD__', mfaGracePeriod)
 var wbConfig2='"/subscriptions/${subscriptionId}/resourceGroups/${rg}/providers/Microsoft.OperationalInsights/workspaces/${logAnalyticsWorkspaceName}"]}'
@@ -1088,7 +1089,8 @@ let excludedGuestCount = toscalar(guestsToExclude | summarize count());
 let userData = union memberUsers, guestsToEvaluate;
 // Get the most recent "Enable account" event per user from AuditLogs table
 // This captures when a disabled user account was re-enabled (reactivated)
-let ReactivationEvents = AuditLogs
+// Use cross-workspace query to access AuditLogs from the security LAW
+let ReactivationEvents = workspace('${SecurityLAWResourceId}').AuditLogs
 | where OperationName == "Enable account"
 | where Result == "success"
 | extend UserId = tostring(TargetResources[0].id)
@@ -1285,7 +1287,8 @@ let userData = GuardrailsUserRaw_CL
 | extend CreatedDateTime_t = iff(isnull(createdDateTime_t), now(), todatetime(createdDateTime_t));
 // Get the most recent "Enable account" event per user from AuditLogs table
 // This captures when a disabled user account was re-enabled (reactivated)
-let ReactivationEvents = AuditLogs
+// Use cross-workspace query to access AuditLogs from the security LAW
+let ReactivationEvents = workspace('${SecurityLAWResourceId}').AuditLogs
 | where OperationName == "Enable account"
 | where Result == "success"
 | extend UserId = tostring(TargetResources[0].id)
