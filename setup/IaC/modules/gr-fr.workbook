@@ -2271,7 +2271,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie_all(\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
+        "query": "gr_pie_all(\"{RunTime}\",  \"True\" )\n| extend GuardrailStatus = case(GuardrailStatus == \"Compliant Items\", \"Articles conformes\", GuardrailStatus == \"Non-compliant Items\", \"Articles non conformes\", GuardrailStatus == \"Not Applicable Items\", \"Articles sans objet\", GuardrailStatus) |extend Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
         "size": 3,
         "title": "Conformité globale des contrôles obligatoires",
         "timeContext": {
@@ -2446,7 +2446,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie_all(\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
+        "query": "gr_pie_all(\"{RunTime}\",  \"False\" )\n| extend GuardrailStatus = case(GuardrailStatus == \"Compliant Items\", \"Articles conformes\", GuardrailStatus == \"Non-compliant Items\", \"Articles non conformes\", GuardrailStatus == \"Not Applicable Items\", \"Articles sans objet\", GuardrailStatus)| extend Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
         "size": 3,
         "title": "Conformité globale des contrôles recommandés",
         "timeContext": {
