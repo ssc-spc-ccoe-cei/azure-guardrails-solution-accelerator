@@ -984,7 +984,7 @@ resource f5 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' 
   properties: {
     category: 'gr_functions'
     displayName: 'gr_mfa_evaluation'
-    query: '''
+    query: replace('''
 let reportTime = ReportTime;
 let mfaGracePeriodDays = toint(mfaGracePeriod);
 let MfaGracePeriod = mfaGracePeriodDays * 1d;
@@ -1090,7 +1090,7 @@ let userData = union memberUsers, guestsToEvaluate;
 // Get the most recent "Enable account" event per user from AuditLogs table
 // This captures when a disabled user account was re-enabled (reactivated)
 // Use cross-workspace query to access AuditLogs from the security LAW
-let ReactivationEvents = workspace('${SecurityLAWResourceId}').AuditLogs
+let ReactivationEvents = workspace('__SECURITY_LAW_RESOURCE_ID__').AuditLogs
 | where OperationName == "Enable account"
 | where Result == "success"
 | extend UserId = tostring(TargetResources[0].id)
@@ -1185,7 +1185,7 @@ finalSummary
     Comments = Comments,
     itsgcode = "IA2(1)",
     TimeGenerated = now()
-'''
+''', '__SECURITY_LAW_RESOURCE_ID__', SecurityLAWResourceId)
     functionAlias: 'gr_mfa_evaluation'
     functionParameters: 'ReportTime:string, mfaGracePeriod:string'
     version: 2
@@ -1198,7 +1198,7 @@ resource f6 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' 
   properties: {
     category: 'gr_functions'
     displayName: 'gr_non_mfa_users'
-    query: '''
+    query: replace('''
 let reportTime = ReportTime;
 let mfaGracePeriodDays = toint(mfaGracePeriod);
 let MfaGracePeriod = mfaGracePeriodDays * 1d;
@@ -1288,7 +1288,7 @@ let userData = GuardrailsUserRaw_CL
 // Get the most recent "Enable account" event per user from AuditLogs table
 // This captures when a disabled user account was re-enabled (reactivated)
 // Use cross-workspace query to access AuditLogs from the security LAW
-let ReactivationEvents = workspace('${SecurityLAWResourceId}').AuditLogs
+let ReactivationEvents = workspace('__SECURITY_LAW_RESOURCE_ID__').AuditLogs
 | where OperationName == "Enable account"
 | where Result == "success"
 | extend UserId = tostring(TargetResources[0].id)
@@ -1380,7 +1380,7 @@ union
         LastSignIn = "N/A",
         Comments = tostring(localizedMessages["noNonCompliantUsers"])
 )
-'''
+''', '__SECURITY_LAW_RESOURCE_ID__', SecurityLAWResourceId)
     functionAlias: 'gr_non_mfa_users'
     functionParameters: 'ReportTime:string, mfaGracePeriod:string'
     version: 2
