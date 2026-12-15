@@ -2357,6 +2357,118 @@
       }
     },
     {
+      "type": 12,
+      "customWidth": "45",
+      "name": "Mandatory Compliance Group",
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "loadType": "always",
+        "items": [
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Results = materialize (\n gr_bar_all(\"{RunTime}\",  \"True\" )| project Status, Total = tolong(Total)\n); \nlet HasData = toscalar(Results | count ) > 0; \nResults\n|union (datatable(Status:string, Total:long)\n[\"Compliant Items\", 0, \"Non-compliant Items\", 0, \"Not Applicable Items\",0])\n|where HasData \n|summarize Total = sum(Total) by Status\n|extend Compliant = iff(Status == \"Compliant Items\", Total, 0)\n|extend NonCompliant = iff(Status == \"Non-compliant Items\", Total, 0)\n|extend NotApplicable = iff(Status == \"Not Applicable Items\", Total, 0)\n|extend SortOrder = case (Status == \"Compliant Items\", 1, Status == \"Non-compliant Items\", 2, 3) \n|order by SortOrder asc\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status)\n| project-rename ['Statut'] = ['Status'], ['Articles conformes'] = ['Compliant'], ['Articles non conformes'] = ['NonCompliant'], ['Articles sans objet'] = ['NotApplicable']\n| project ['Statut'], Total, ['Articles conformes'], ['Articles non conformes'], ['Articles sans objet']",
+              "size": 3,
+              "title": "Conformité globale des contrôles obligatoires par article",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "Aucun élément de conformité trouvé pour l’heure de rapport sélectionnée.",
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "Statut",
+                    "formatter": 1,
+                    "formatOptions": {
+                      "customColumnWidthSetting": "35%"
+                    }
+                  },
+                  {
+                    "columnMatch": "Total",
+                    "formatter": 22,
+                    "formatOptions": {
+                      "compositeBarSettings": {
+                        "labelText": "[\"Total\"]",
+                        "columnSettings": [
+                          {
+                            "columnName": "Articles conformes",
+                            "color": "green"
+                          },
+                          {
+                            "columnName": "Articles non conformes",
+                            "color": "redBright"
+                          },
+                          {
+                            "columnName": "Articles sans objet",
+                            "color": "gray"
+                          }
+                        ]
+                      },
+                      "customColumnWidthSetting": "65%"
+                    }
+                  },
+                  {
+                    "columnMatch": "Articles conformes",
+                    "formatter": 5
+                  },
+                  {
+                    "columnMatch": "Articles non conformes",
+                    "formatter": 5
+                  },
+                  {
+                    "columnMatch": "Articles sans objet",
+                    "formatter": 5
+                  }
+                ],
+                "filter": false
+              }
+            },
+            "conditionalVisibility": {
+              "parameterName": "selectedTab",
+              "comparison": "isEqualTo",
+              "value": "summary"
+            },
+            "name": "Overall Mandatory Compliance Summary",
+            "styleSettings": {
+              "showBorder": true
+            }
+          },
+          {
+            "type": 3,
+            "customWidth": "100",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "gr_bar_all(\"{RunTime}\", \"True\") |summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant Items\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend TotalItems = Compliant + NonCompliant + NotApplicable |project Message=strcat('**', tostring(Compliant), '** sur **', tostring(TotalItems), '** éléments sont conformes')",
+              "size": 4,
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "card",
+              "textSettings": {
+                "style": "markdown"
+              }
+            },
+            "conditionalVisibility": {
+              "parameterName": "selectedTab",
+              "comparison": "isEqualTo",
+              "value": "summary"
+            },
+            "name": "Overall Mandatory Compliance Summary",
+            "styleSettings": {
+              "showBorder": true
+            }
+          }
+        ]
+      }
+    },
+    {
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
@@ -2424,6 +2536,132 @@
       "name": "Overall Recommended Compliance Summary",
       "styleSettings": {
         "showBorder": true
+      }
+    },
+    {
+      "type": 12,
+      "customWidth": "45",
+      "name": "Recommended Compliance Group",
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "loadType": "always",
+        "items": [
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Results = materialize (\n gr_bar_all(\"{RunTime}\",  \"False\" )| project Status, Total = tolong(Total)\n); \nlet HasData = toscalar(Results | count ) > 0; \nResults\n|union (datatable(Status:string, Total:long)\n[\"Compliant Items\", 0, \"Non-compliant Items\", 0, \"Not Applicable Items\",0])\n|where HasData \n|summarize Total = sum(Total) by Status\n|extend Compliant = iff(Status == \"Compliant Items\", Total, 0)\n|extend NonCompliant = iff(Status == \"Non-compliant Items\", Total, 0)\n|extend NotApplicable = iff(Status == \"Not Applicable Items\", Total, 0)\n|extend SortOrder = case (Status == \"Compliant Items\", 1, Status == \"Non-compliant Items\", 2, 3) \n|order by SortOrder asc\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status)\n| project-rename ['Statut'] = ['Status'], ['Articles conformes'] = ['Compliant'], ['Articles non conformes'] = ['NonCompliant'], ['Articles sans objet'] = ['NotApplicable']\n| project ['Statut'], Total, ['Articles conformes'], ['Articles non conformes'], ['Articles sans objet']",
+              "size": 3,
+              "title": "Conformité globale des contrôles recommandés par article",
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "Aucun élément de conformité trouvé pour l’heure de rapport sélectionnée.",
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "Statut",
+                    "formatter": 1,
+                    "formatOptions": {
+                      "customColumnWidthSetting": "35%"
+                    }
+                  },
+                  {
+                    "columnMatch": "Total",
+                    "formatter": 22,
+                    "formatOptions": {
+                      "compositeBarSettings": {
+                        "labelText": "[\"Total\"]",
+                        "columnSettings": [
+                          {
+                            "columnName": "Articles conformes",
+                            "color": "blue"
+                          },
+                          {
+                            "columnName": "Articles non conformes",
+                            "color": "orange"
+                          },
+                          {
+                            "columnName": "Articles sans objet",
+                            "color": "gray"
+                          }
+                        ]
+                      },
+                      "customColumnWidthSetting": "65%"
+                    }
+                  },
+                  {
+                    "columnMatch": "Articles conformes",
+                    "formatter": 5
+                  },
+                  {
+                    "columnMatch": "Articles non conformes",
+                    "formatter": 5
+                  },
+                  {
+                    "columnMatch": "Articles sans objet",
+                    "formatter": 5
+                  }
+                ],
+                "filter": false
+              }
+            },
+            "conditionalVisibilities": [
+              {
+                "parameterName": "selectedTab",
+                "comparison": "isEqualTo",
+                "value": "summary"
+              },
+              {
+                "parameterName": "RequiredYesNo",
+                "comparison": "isEqualTo",
+                "value": "Other"
+              }
+            ],
+            "name": "Overall Recommended Compliance Summary",
+            "styleSettings": {
+              "showBorder": true
+            }
+          },
+          {
+            "type": 3,
+            "customWidth": "100",
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "gr_bar_all(\"{RunTime}\", \"False\") |summarize  Compliant = sumif(Total, Status == \"Compliant Items\"),  NonCompliant = sumif(Total, Status == \"Non-compliant Items\"),   NotApplicable = sumif(Total, Status == \"Not Applicable Items\")| extend TotalItems = Compliant + NonCompliant + NotApplicable |project Message=strcat('**', tostring(Compliant), '** sur **', tostring(TotalItems), '** éléments sont conformes')",
+              "size": 4,
+              "timeContext": {
+                "durationMs": 2592000000
+              },
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "card",
+              "textSettings": {
+                "style": "markdown"
+              }
+            },
+            "conditionalVisibilities": [
+              {
+                "parameterName": "selectedTab",
+                "comparison": "isEqualTo",
+                "value": "summary"
+              },
+              {
+                "parameterName": "RequiredYesNo",
+                "comparison": "isEqualTo",
+                "value": "Other"
+              }
+            ],
+            "name": "Overall Recommended Compliance Summary",
+            "styleSettings": {
+              "showBorder": true
+            }
+          }
+        ]
       }
     },
     {
