@@ -886,6 +886,59 @@ GuardrailsCompliance_CL
   }
 } 
 
+resource gr_message_french 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
+  name: 'gr_message_french'
+  parent: guardrailsLogAnalytics
+  properties: {
+    category: 'gr_functions'
+    displayName: 'gr_message_french'
+    // NOTE: No interpolation used inside this query block. 
+    query: '''
+GuardrailsCompliance_CL
+| where column_ifexists("ReportTime_s","") == ReportTime
+| where column_ifexists("Required_s","") == tostring(Required)
+| where column_ifexists("ControlName_s","") has ctrlprefix
+| summarize
+    Compliant=countif(column_ifexists("ComplianceStatus_b", bool(null)) == true),
+    NonCompliant=countif(column_ifexists("ComplianceStatus_b", bool(null)) == false),
+    NotApplicable=countif(isnull(column_ifexists("ComplianceStatus_b", bool(null))))
+| extend TotalItems = Compliant + NonCompliant + NotApplicable
+| extend ApplicableItems = Compliant + NonCompliant
+| extend GuardrailStatus =
+    case(
+        TotalItems == 0, "Not Applicable",
+        NonCompliant > 0, "Non-Compliant",
+        "Compliant"
+    )
+| extend Message =
+    case(
+      TotalItems == 0,
+        "Aucun élément applicable.",
+      ApplicableItems == 0,
+        "0 élément conforme sur 0 élément applicable.",
+      strcat(
+        tostring(Compliant),
+        " éléments conformes sur ",
+        tostring(ApplicableItems),
+        " éléments applicables."
+      )
+    )
+| project
+    Guardrail=ctrlprefix,
+    GuardrailStatus,
+    Compliant,
+    NonCompliant,
+    NotApplicable,
+    ApplicableItems,
+    TotalItems,
+    Message
+'''
+    functionAlias: 'gr_message_french'
+    functionParameters: 'ctrlprefix:string, ReportTime:string, Required:string'
+    version: 2
+  }
+}
+
 resource grpieall 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
   name: 'gr_pie_all'
   parent: guardrailsLogAnalytics
