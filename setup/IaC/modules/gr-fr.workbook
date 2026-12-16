@@ -1995,15 +1995,15 @@
           "createOtherGroup": null,
           "seriesLabelSettings": [
             {
-              "seriesName": "Mesures de conformes",
+              "seriesName": "Mesures conformes",
               "color": "green"
             },
             {
-              "seriesName": "Mesures de non conformes",
+              "seriesName": "Mesures non conformes",
               "color": "redBright"
             },
             {
-              "seriesName": "Mesures de sans objet",
+              "seriesName": "Mesures sans objet",
               "color": "gray"
             }
           ]
@@ -2171,15 +2171,15 @@
           "createOtherGroup": null,
           "seriesLabelSettings": [
             {
-              "seriesName": "Mesures de conformes",
+              "seriesName": "Mesures conformes",
               "color": "blue"
             },
             {
-              "seriesName": "Mesures de non conformes",
+              "seriesName": "Mesures non conformes",
               "color": "orange"
             },
             {
-              "seriesName": "Mesures de sans objet",
+              "seriesName": "Mesures sans objet",
               "color": "gray"
             }
           ]

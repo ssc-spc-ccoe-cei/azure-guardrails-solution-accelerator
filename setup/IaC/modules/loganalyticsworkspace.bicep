@@ -1005,9 +1005,9 @@ union
 | extend
     GuardrailStatus =
         case(
-            NonCompliant > 0, "Mesures de non conformes",
-            Compliant + NotApplicable > 0, "Mesures deconformes",
-            "Mesures de sans objet")
+            NonCompliant > 0, "Mesures non conformes",
+            Compliant + NotApplicable > 0, "Mesures conformes",
+            "Mesures sans objet")
 
 | summarize Total=count() by GuardrailStatus
     '''
