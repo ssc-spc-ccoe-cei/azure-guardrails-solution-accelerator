@@ -267,7 +267,7 @@
       "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_message_french(\"GUARDRAIL 1\",\"{RunTime}\",  \"True\" )\n// Translate chart labels after the shared function computes the compliance counts.\n| project Message",
+        "query": "gr_pie_french(\"GUARDRAIL 1\",\"{RunTime}\",  \"True\" )\n// Translate chart labels after the shared function computes the compliance counts.\n| project Message",
         "size": 4,
         "title": "Mesure 1 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -295,7 +295,7 @@
       "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_message_french(\"GUARDRAIL 1\",\"{RunTime}\",  \"False\" )\n| project Message",
+        "query": "gr_pie_french(\"GUARDRAIL 1\",\"{RunTime}\",  \"False\" )\n| project Message",
         "size": 4,
         "title": "Mesure 1 — conformité des contrôles recommandés",
         "timeContext": {
@@ -2271,7 +2271,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie_all(\"{RunTime}\",  \"True\" )\n| extend GuardrailStatus = case(GuardrailStatus == \"Compliant Items\", \"Articles conformes\", GuardrailStatus == \"Non-compliant Items\", \"Articles non conformes\", GuardrailStatus == \"Not Applicable Items\", \"Articles sans objet\", GuardrailStatus) |extend Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
+        "query": "gr_pie_all(\"{RunTime}\",  \"True\" )\n| extend GuardrailStatus = case(GuardrailStatus == \"Compliant Guardrails\", \"Mesures de protection conformes\", GuardrailStatus == \"Non-compliant Guardrails\", \"Mesures de protection non conformes\", GuardrailStatus == \"Not Applicable Guardrails\", \"Mesures de protection sans objet\", GuardrailStatus) |extend Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
         "size": 3,
         "title": "Conformité globale des contrôles obligatoires",
         "timeContext": {
@@ -2306,15 +2306,15 @@
           "createOtherGroup": null,
           "seriesLabelSettings": [
             {
-              "seriesName": "Articles conformes",
+              "seriesName": "Mesures de protection conformes",
               "color": "green"
             },
             {
-              "seriesName": "Articles non conformes",
+              "seriesName": "Mesures de protection non conformes",
               "color": "redBright"
             },
             {
-              "seriesName": "Articles sans objet",
+              "seriesName": "Mesures de protection sans objet",
               "color": "gray"
             }
           ]
@@ -2446,7 +2446,7 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie_all(\"{RunTime}\",  \"False\" )\n| extend GuardrailStatus = case(GuardrailStatus == \"Compliant Items\", \"Articles conformes\", GuardrailStatus == \"Non-compliant Items\", \"Articles non conformes\", GuardrailStatus == \"Not Applicable Items\", \"Articles sans objet\", GuardrailStatus)| extend Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
+        "query": "gr_pie_all_french(\"{RunTime}\",  \"False\" )",
         "size": 3,
         "title": "Conformité globale des contrôles recommandés",
         "timeContext": {
@@ -2457,7 +2457,7 @@
         "visualization": "piechart",
         "tileSettings": {
           "titleContent": {
-            "columnMatch": "Statut",
+            "columnMatch": "GuardrailStatus",
             "formatter": 1
           },
           "leftContent": {
@@ -2481,15 +2481,15 @@
           "createOtherGroup": null,
           "seriesLabelSettings": [
             {
-              "seriesName": "Articles conformes",
+              "seriesName": "Mesures de protection conformes",
               "color": "blue"
             },
             {
-              "seriesName": "Articles non conformes",
+              "seriesName": "Mesures de protection non conformes",
               "color": "orange"
             },
             {
-              "seriesName": "Articles sans objet",
+              "seriesName": "Mesures de protection sans objet",
               "color": "gray"
             }
           ]

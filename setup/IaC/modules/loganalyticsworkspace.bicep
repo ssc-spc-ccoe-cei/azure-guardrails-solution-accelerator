@@ -886,12 +886,12 @@ GuardrailsCompliance_CL
   }
 } 
 
-resource gr_message_french 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
-  name: 'gr_message_french'
+resource grPieFrench 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
+  name: 'gr_pie_french'
   parent: guardrailsLogAnalytics
   properties: {
     category: 'gr_functions'
-    displayName: 'gr_message_french'
+    displayName: 'gr_pie_french'
     // NOTE: No interpolation used inside this query block. 
     query: '''
 GuardrailsCompliance_CL
@@ -933,7 +933,7 @@ GuardrailsCompliance_CL
     TotalItems,
     Message
 '''
-    functionAlias: 'gr_message_french'
+    functionAlias: 'gr_pie_french'
     functionParameters: 'ctrlprefix:string, ReportTime:string, Required:string'
     version: 2
   }
@@ -973,6 +973,45 @@ union
 | summarize Total=count() by GuardrailStatus
     '''
     functionAlias: 'gr_pie_all'
+    functionParameters: 'ReportTime:string, Required:string'
+    version: 2
+  }
+}
+
+resource grpieallFrench'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' = if ((deployLAW && newDeployment) || updateWorkbook || updateCoreResources) {
+  name: 'gr_pie_all_french'
+  parent: guardrailsLogAnalytics
+  properties: {
+    category: 'gr_functions'
+    displayName: 'gr_pie_all_french'
+    // NOTE: No interpolation used inside this query block. 
+    query: '''
+union 
+    gr_pie("GUARDRAIL 1",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 2",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 3",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 4",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 5",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 6",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 7",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 8",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 9",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 10",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 11",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 12",ReportTime,  Required ),
+    gr_pie("GUARDRAIL 13",ReportTime,  Required )
+| where TotalItems > 0
+
+| extend
+    GuardrailStatus =
+        case(
+            NonCompliant > 0, "Mesures de protection non conformes",
+            Compliant + NotApplicable > 0, "Mesures de protection conformes",
+            "Mesures de protection sans objet")
+
+| summarize Total=count() by GuardrailStatus
+    '''
+    functionAlias: 'gr_pie_all_french'
     functionParameters: 'ReportTime:string, Required:string'
     version: 2
   }
