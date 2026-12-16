@@ -207,20 +207,25 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Simple rule only:
-          # 1) Candidates = previous release branch .. current tag
-          # 2) Already-fixed bugs = linked issues from PRs listed in the previous
-          #    GitHub release changelog (not a full git scan of the previous branch)
-          # 3) Drop a candidate PR only if it links one of those same bugs/issues
-          # Do not follow reverse links from the issue page (comment mentions, etc.).
+          # Changelog candidates = previousTag..currentTag (NOT previous release branch..tag).
+          # Using release/X.Y.Z..tag is empty when the tag sits on that branch tip
+          # (e.g. v5.0.0beta3 == origin/release/5.0.0), which produced blank notes.
+          #
+          # Twin filter: drop a candidate PR only if it links a bug/issue already
+          # linked by a PR listed in the previous GitHub release notes.
+          # Format notes like GitHub --generate-notes (title by @user in /pull/N).
           $currentTag = $env:RELEASE_NAME
           $previousTag = $env:PREVIOUS_RELEASE_TAG
-          $previousReleaseBranch = $env:PREVIOUS_RELEASE_BRANCH
           $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           $repo = $env:GITHUB_REPOSITORY
 
           git fetch origin --prune --tags
-          git fetch origin 'refs/heads/release/*:refs/remotes/origin/release/*'
+
+          function Write-NotesFile([string] $Path, [string] $Content) {
+            # Avoid UTF-8 BOM from Windows PowerShell Set-Content -Encoding utf8.
+            $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+            [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
+          }
 
           function Get-IssueNumbersFromText([string] $Text) {
             $ids = New-Object 'System.Collections.Generic.HashSet[int]'
@@ -240,11 +245,9 @@ jobs:
           function Get-PrNumbersFromReleaseNotes([string] $Text) {
             $ids = New-Object 'System.Collections.Generic.HashSet[int]'
             if ([string]::IsNullOrWhiteSpace($Text)) { return $ids }
-            # GitHub --generate-notes style: .../pull/123
             foreach ($match in [regex]::Matches($Text, '(?i)/pull/(\d+)')) {
               [void]$ids.Add([int]$match.Groups[1].Value)
             }
-            # Our filtered notes style: (#123)
             foreach ($match in [regex]::Matches($Text, '\(#(\d+)\)')) {
               [void]$ids.Add([int]$match.Groups[1].Value)
             }
@@ -258,10 +261,9 @@ jobs:
               foreach ($id in (Get-IssueNumbersFromText ([string]$pr.title))) { [void]$ids.Add($id) }
               foreach ($id in (Get-IssueNumbersFromText ([string]$pr.body))) { [void]$ids.Add($id) }
             } catch {
-              Write-Warning "Could not read PR #$PrNumber body/title: $_"
+              Write-Warning "Could not read PR #${PrNumber} body/title: $_"
             }
 
-            # Sidebar-linked / closing issues (not always present in pr view JSON fields).
             try {
               $owner, $name = $repo.Split('/')
               $query = 'query($owner:String!, $name:String!, $number:Int!) { repository(owner:$owner, name:$name) { pullRequest(number:$number) { closingIssuesReferences(first:20) { nodes { number } } } } }'
@@ -277,22 +279,41 @@ jobs:
             return $ids
           }
 
-          if (-not $previousTag -or -not $previousReleaseBranch) {
-            @(
+          function Format-GitHubChangelogLine([int] $PrNumber, [string] $FallbackSubject) {
+            try {
+              $pr = gh pr view $PrNumber --repo $repo --json title,author | ConvertFrom-Json
+              $login = [string]$pr.author.login
+              if ([string]::IsNullOrWhiteSpace($login)) { $login = 'unknown' }
+              $title = [string]$pr.title
+              if ([string]::IsNullOrWhiteSpace($title)) { $title = $FallbackSubject }
+              return "* $title by @$login in https://github.com/$repo/pull/$PrNumber"
+            } catch {
+              Write-Warning "Could not format PR #${PrNumber}; using commit subject."
+              return "* $FallbackSubject"
+            }
+          }
+
+          if (-not $previousTag) {
+            $fallback = @(
               '## What''s Changed'
               ''
-              '_No previous release was found, so filtered notes could not be generated._'
+              '_No previous release tag was found, so filtered notes could not be generated._'
               ''
-            ) -join "`n" | Set-Content -Path $notesPath -Encoding utf8
+            ) -join "`n"
+            Write-NotesFile -Path $notesPath -Content $fallback
             echo "RELEASE_NOTES_PATH=$notesPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
             return
           }
 
-          if (-not (git rev-parse -q --verify $previousReleaseBranch)) {
-            throw "Previous release branch '$previousReleaseBranch' was not found."
+          if (-not (git rev-parse -q --verify $previousTag)) {
+            throw "Previous release tag '$previousTag' was not found locally after fetch."
+          }
+          if (-not (git rev-parse -q --verify $currentTag)) {
+            throw "Current tag '$currentTag' was not found locally after fetch."
           }
 
-          Write-Host "Comparing $previousReleaseBranch..$currentTag"
+          $compareRange = "$previousTag..$currentTag"
+          Write-Host "Comparing $compareRange"
           Write-Host "Loading already-fixed bugs from GitHub release notes for $previousTag"
 
           $fixedItemNumbers = New-Object 'System.Collections.Generic.HashSet[int]'
@@ -323,23 +344,26 @@ jobs:
           $kept = New-Object System.Collections.Generic.List[string]
           $hiddenIssue = 0
           $missingIssueLinksOnCandidates = New-Object System.Collections.Generic.List[string]
+          $seenPrNumbers = New-Object 'System.Collections.Generic.HashSet[int]'
 
-          $candidateCommits = @(git rev-list --no-merges "$previousReleaseBranch..$currentTag")
+          $candidateCommits = @(git rev-list --no-merges $compareRange)
+          Write-Host "Candidate commits in range: $($candidateCommits.Count)"
           foreach ($commit in $candidateCommits) {
             $subject = (git log -1 --pretty=format:'%s' $commit)
 
             if ($subject -notmatch '\(#(\d+)\)\s*$') {
-              # Non-PR commits (manual tags scripts, etc.) stay in the notes.
               $kept.Add("* $subject")
               continue
             }
 
             $prNumber = [int]$Matches[1]
+            if (-not $seenPrNumbers.Add($prNumber)) { continue }
+
             $candidateItems = @(Get-LinkedIssueNumbers $prNumber)
 
             if ($candidateItems.Count -eq 0) {
               $missingIssueLinksOnCandidates.Add("#$prNumber $subject")
-              $kept.Add("* $subject")
+              $kept.Add((Format-GitHubChangelogLine -PrNumber $prNumber -FallbackSubject $subject))
               continue
             }
 
@@ -354,7 +378,7 @@ jobs:
             }
 
             if (-not $alreadyFixed) {
-              $kept.Add("* $subject")
+              $kept.Add((Format-GitHubChangelogLine -PrNumber $prNumber -FallbackSubject $subject))
             }
           }
 
@@ -376,10 +400,8 @@ jobs:
           }
           $notes.Add('')
           $notes.Add("**Full Changelog**: https://github.com/$repo/compare/$previousTag...$currentTag")
-          $notes.Add('')
-          $notes.Add("<sub>Candidates from ``$previousReleaseBranch..$currentTag``. Removed PRs that link a GitHub issue already linked by a PR in the ``$previousTag`` release notes. Hidden by shared issue: $hiddenIssue.</sub>")
 
-          $notes -join "`n" | Set-Content -Path $notesPath -Encoding utf8
+          Write-NotesFile -Path $notesPath -Content ($notes -join "`n")
           Write-Host "Kept $($kept.Count) item(s); hid $hiddenIssue by shared issue/item."
           echo "RELEASE_NOTES_PATH=$notesPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
@@ -387,8 +409,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # Always set --title to the tag. Without it, GitHub can leave the release
+          # name blank and the UI/Actions view looks like the tip commit ("Update Modules").
           if ($env:RELEASE_NOTES_PATH -and (Test-Path $env:RELEASE_NOTES_PATH)) {
             gh release create $env:RELEASE_NAME `
+              --title $env:RELEASE_NAME `
               --notes-file $env:RELEASE_NOTES_PATH `
               --latest `
               "./release_assets/azure-cac-solution-$env:RELEASE_NAME.tar.gz#Azure CAC Solution (tar.gz)" `
@@ -396,6 +421,7 @@ jobs:
           }
           elseif ($env:PREVIOUS_RELEASE_TAG) {
             gh release create $env:RELEASE_NAME `
+              --title $env:RELEASE_NAME `
               --generate-notes `
               --notes-start-tag $env:PREVIOUS_RELEASE_TAG `
               --latest `
@@ -404,6 +430,7 @@ jobs:
           }
           else {
             gh release create $env:RELEASE_NAME `
+              --title $env:RELEASE_NAME `
               --generate-notes `
               --latest `
               "./release_assets/azure-cac-solution-$env:RELEASE_NAME.tar.gz#Azure CAC Solution (tar.gz)" `
