@@ -454,9 +454,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 2\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 2\",\"{RunTime}\",  \"True\" )\n// Translate chart labels after the shared function computes the compliance counts.\n| project Message",
         "size": 4,
         "title": "Mesure 2 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -464,23 +465,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -495,33 +482,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 2\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 2\",\"{RunTime}\",  \"False\" )\n// Translate chart labels after the shared function computes the compliance counts.\n| project Message",
         "size": 4,
-        "title": "Mesure 2 — conformité des contrôles recommandés",
+        "title": "Mesure 2 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -729,9 +703,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 3\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 3\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 3 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -739,23 +714,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -770,33 +731,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 3\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 3\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 3 — conformité des contrôles recommandés",
+        "title": "Mesure 3 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -873,9 +821,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 4\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 4\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 4 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -883,23 +832,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -914,33 +849,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 4\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 4\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 4 — conformité des contrôles recommandés",
+        "title": "Mesure 4 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1016,9 +938,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 5\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 5\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 5 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -1026,23 +949,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1057,33 +966,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 5\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 5\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 5 — conformité des contrôles recommandés",
+        "title": "Mesure 5 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1160,9 +1056,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 6\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 6\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 6 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -1170,23 +1067,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1201,33 +1084,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 6\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 6\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 6 — conformité des contrôles recommandés",
+        "title": "Mesure 6 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1303,9 +1173,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 7\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 7\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 7 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -1313,23 +1184,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1344,33 +1201,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 7\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 7\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 7 — conformité des contrôles recommandés",
+        "title": "Mesure 7 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1446,9 +1290,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 8\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 8\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 8 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -1456,23 +1301,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1487,33 +1318,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 8\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 8\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 8 — conformité des contrôles recommandés",
+        "title": "Mesure 8 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1597,9 +1415,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 9\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 9\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 9 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -1607,23 +1426,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1638,33 +1443,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 9\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 9\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 9 — conformité des contrôles recommandés",
+        "title": "Mesure 9 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1741,9 +1533,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 10\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 10\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 10 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -1751,23 +1544,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1782,33 +1561,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 10\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 10\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 10 — conformité des contrôles recommandés",
+        "title": "Mesure 10 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -1892,9 +1658,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 11\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 11\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 11 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -1902,23 +1669,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -1933,33 +1686,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 11\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 11\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 11 — conformité des contrôles recommandés",
+        "title": "Mesure 11 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -2036,9 +1776,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 12\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 12\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 12 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -2046,23 +1787,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -2077,33 +1804,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 12\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 12\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 12 — conformité des contrôles recommandés",
+        "title": "Mesure 12 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -2180,9 +1894,10 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 13\",\"{RunTime}\",  \"True\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 13\",\"{RunTime}\",  \"True\" )| project Message",
         "size": 4,
         "title": "Mesure 13 — conformité des contrôles obligatoires",
         "timeContext": {
@@ -2190,23 +1905,9 @@
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "redBright"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "green"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibility": {
@@ -2221,33 +1922,20 @@
     },
     {
       "type": 3,
+      "customWidth": "50",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie(\"GUARDRAIL 13\",\"{RunTime}\",  \"False\" )\n| extend Status = case(Status == \"Compliant Items\", \"Articles conformes\", Status == \"Non-compliant Items\", \"Articles non conformes\", Status == \"Not Applicable Items\", \"Articles sans objet\", Status), Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['Status'], ['Titre'] = ['Title']",
+        "query": "gr_pie_french(\"GUARDRAIL 13\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 13 — conformité des contrôles recommandés",
+        "title": "Mesure 13 — conformité des contrôles obligatoires",
         "timeContext": {
           "durationMs": 2592000000
         },
         "queryType": 0,
         "resourceType": "microsoft.operationalinsights/workspaces",
-        "visualization": "piechart",
-        "chartSettings": {
-          "showLegend": true,
-          "seriesLabelSettings": [
-            {
-              "seriesName": "Articles non conformes",
-              "color": "orange"
-            },
-            {
-              "seriesName": "Articles conformes",
-              "color": "blue"
-            },
-            {
-              "seriesName": "Articles sans objet",
-              "color": "gray"
-            }
-          ]
+        "visualization": "card",
+        "textSettings": {
+          "style": "markdown"
         }
       },
       "conditionalVisibilities": [
@@ -2269,9 +1957,10 @@
     },
     {
       "type": 3,
+      "customWidth": "55",
       "content": {
         "version": "KqlItem/1.0",
-        "query": "gr_pie_all(\"{RunTime}\",  \"True\" )\n| extend GuardrailStatus = case(GuardrailStatus == \"Compliant Guardrails\", \"Mesures de protection conformes\", GuardrailStatus == \"Non-compliant Guardrails\", \"Mesures de protection non conformes\", GuardrailStatus == \"Not Applicable Guardrails\", \"Mesures de protection sans objet\", GuardrailStatus) |extend Title = \"Articles par état de conformité\"\n| project-rename ['Statut'] = ['GuardrailStatus'], ['Titre'] = ['Title']",
+        "query": "gr_pie_all_french(\"{RunTime}\",  \"True\" )",
         "size": 3,
         "title": "Conformité globale des contrôles obligatoires",
         "timeContext": {
@@ -2282,7 +1971,7 @@
         "visualization": "piechart",
         "tileSettings": {
           "titleContent": {
-            "columnMatch": "Statut",
+            "columnMatch": "GuardrailStatus",
             "formatter": 1
           },
           "leftContent": {
@@ -2306,15 +1995,15 @@
           "createOtherGroup": null,
           "seriesLabelSettings": [
             {
-              "seriesName": "Mesures de protection conformes",
+              "seriesName": "Mesures de conformes",
               "color": "green"
             },
             {
-              "seriesName": "Mesures de protection non conformes",
+              "seriesName": "Mesures de non conformes",
               "color": "redBright"
             },
             {
-              "seriesName": "Mesures de protection sans objet",
+              "seriesName": "Mesures de sans objet",
               "color": "gray"
             }
           ]
@@ -2444,6 +2133,7 @@
     },
     {
       "type": 3,
+      "customWidth": "55",
       "content": {
         "version": "KqlItem/1.0",
         "query": "gr_pie_all_french(\"{RunTime}\",  \"False\" )",
@@ -2481,15 +2171,15 @@
           "createOtherGroup": null,
           "seriesLabelSettings": [
             {
-              "seriesName": "Mesures de protection conformes",
+              "seriesName": "Mesures de conformes",
               "color": "blue"
             },
             {
-              "seriesName": "Mesures de protection non conformes",
+              "seriesName": "Mesures de non conformes",
               "color": "orange"
             },
             {
-              "seriesName": "Mesures de protection sans objet",
+              "seriesName": "Mesures de sans objet",
               "color": "gray"
             }
           ]
