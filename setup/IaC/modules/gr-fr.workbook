@@ -487,7 +487,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 2\",\"{RunTime}\",  \"False\" )\n// Translate chart labels after the shared function computes the compliance counts.\n| project Message",
         "size": 4,
-        "title": "Mesure 2 — conformité des contrôles obligatoires",
+        "title": "Mesure 2 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -736,7 +736,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 3\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 3 — conformité des contrôles obligatoires",
+        "title": "Mesure 3 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -854,7 +854,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 4\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 4 — conformité des contrôles obligatoires",
+        "title": "Mesure 4 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -971,7 +971,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 5\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 5 — conformité des contrôles obligatoires",
+        "title": "Mesure 5 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -1089,7 +1089,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 6\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 6 — conformité des contrôles obligatoires",
+        "title": "Mesure 6 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -1206,7 +1206,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 7\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 7 — conformité des contrôles obligatoires",
+        "title": "Mesure 7 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -1323,7 +1323,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 8\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 8 — conformité des contrôles obligatoires",
+        "title": "Mesure 8 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -1448,7 +1448,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 9\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 9 — conformité des contrôles obligatoires",
+        "title": "Mesure 9 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -1566,7 +1566,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 10\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 10 — conformité des contrôles obligatoires",
+        "title": "Mesure 10 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -1691,7 +1691,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 11\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 11 — conformité des contrôles obligatoires",
+        "title": "Mesure 11 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -1809,7 +1809,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 12\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 12 — conformité des contrôles obligatoires",
+        "title": "Mesure 12 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
@@ -1927,7 +1927,7 @@
         "version": "KqlItem/1.0",
         "query": "gr_pie_french(\"GUARDRAIL 13\",\"{RunTime}\",  \"False\" )| project Message",
         "size": 4,
-        "title": "Mesure 13 — conformité des contrôles obligatoires",
+        "title": "Mesure 13 — conformité des contrôles recommandés",
         "timeContext": {
           "durationMs": 2592000000
         },
