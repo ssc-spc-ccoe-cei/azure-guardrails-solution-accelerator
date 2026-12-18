@@ -20,6 +20,7 @@ BeforeAll {
         noActionGroupsForBGaccts  = 'No action groups for BG accounts.'
         noActionGroupsForAuditLogs = 'No action groups for audit logs.'
         compliantAlerts           = 'Alerts are compliant.'
+        compliantAlertsSentinel   = 'Alerts are compliant through Sentinel.'
         noAlertRuleforBGaccts     = 'Missing BG alert rule.'
         noAlertRuleforCaps        = 'Missing CAP alert rule.'
         nonCompliantLaw           = 'LAW {0} not found.'
@@ -116,6 +117,9 @@ Describe 'Check-AlertsMonitor' {
             msgTable            = $script:msgTable
             ReportTime          = (Get-Date -Format 'yyyy-MM-dd')
         }
+
+        # No Sentinel by default, so Azure Monitor only tests behave as before
+        Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { [PSCustomObject]@{ StatusCode = 404; Content = '' } }
     }
 
     Context 'When diagnostic settings show all logs, alert rules and action groups exist and match' {
@@ -239,6 +243,118 @@ Describe 'Check-AlertsMonitor' {
 
         It 'Throws an error' {
             { Check-AlertsMonitor @commonParams } | Should -Throw
+        }
+    }
+
+    Context 'When BG and CAP alerts exist only as Microsoft Sentinel analytics rules' {
+
+        BeforeAll {
+            Mock Select-AzSubscription { } -ModuleName Check-AlertsMonitor
+            Mock get-AADDiagnosticSettings -ModuleName Check-AlertsMonitor {
+                @([PSCustomObject]@{
+                    properties = [PSCustomObject]@{
+                        workspaceId = '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/TestRG/providers/Microsoft.OperationalInsights/workspaces/TestLAW'
+                        logs = @(
+                            [PSCustomObject]@{ category = 'SignInLogs'; enabled = $true },
+                            [PSCustomObject]@{ category = 'AuditLogs'; enabled = $true }
+                        )
+                    }
+                })
+            }
+            Mock Get-AzScheduledQueryRule -ModuleName Check-AlertsMonitor { @() }
+            Mock Get-AzActionGroup -ModuleName Check-AlertsMonitor { @() }
+
+            $script:bgQuery  = 'SigninLogs | where UserPrincipalName has_any ("bg1@tenant.onmicrosoft.com", "bg2@tenant.onmicrosoft.com")'
+            $script:bgQueryInTilde = 'SigninLogs | where UserPrincipalName in~ ("bg1@tenant.onmicrosoft.com", "bg2@tenant.onmicrosoft.com") | summarize Count=count() by UserPrincipalName'
+            $script:capQuery = 'AuditLogs | where OperationName has_any ("Update conditional access policy", "Add conditional access policy", "Delete conditional access policy")'
+
+            # Builds the JSON that the Sentinel alertRules REST call returns
+            $script:newSentinelResponse = {
+                param($Rules)
+                [PSCustomObject]@{ StatusCode = 200; Content = (@{ value = $Rules } | ConvertTo-Json -Depth 10) }
+            }
+            $script:newRule = {
+                param($Kind, $Query, $Enabled = $true, $CreateIncident = $true)
+                @{
+                    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/TestRG/providers/Microsoft.OperationalInsights/workspaces/TestLAW/providers/Microsoft.SecurityInsights/alertRules/$([guid]::NewGuid())"
+                    kind = $Kind
+                    properties = @{
+                        enabled = $Enabled
+                        query = $Query
+                        incidentConfiguration = @{ createIncident = $CreateIncident }
+                    }
+                }
+            }
+        }
+
+        It 'Returns compliant for enabled NRT rules that create incidents' {
+            $rules = @((& $script:newRule 'NRT' $script:bgQuery), (& $script:newRule 'NRT' $script:capQuery))
+            $response = & $script:newSentinelResponse $rules
+            Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { $response }
+
+            $result = Check-AlertsMonitor @commonParams
+            $result.ComplianceResults.ComplianceStatus | Should -BeTrue
+            $result.ComplianceResults.Comments | Should -Be $script:msgTable.compliantAlertsSentinel
+        }
+
+        It 'Returns compliant for a Scheduled BG rule that uses in~' {
+            $rules = @((& $script:newRule 'Scheduled' $script:bgQueryInTilde), (& $script:newRule 'Scheduled' $script:capQuery))
+            $response = & $script:newSentinelResponse $rules
+            Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { $response }
+
+            $result = Check-AlertsMonitor @commonParams
+            $result.ComplianceResults.ComplianceStatus | Should -BeTrue
+        }
+
+        It 'Returns non-compliant when a rule is disabled' {
+            $rules = @((& $script:newRule 'NRT' $script:bgQuery), (& $script:newRule 'NRT' $script:capQuery $false))
+            $response = & $script:newSentinelResponse $rules
+            Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { $response }
+
+            $result = Check-AlertsMonitor @commonParams
+            $result.ComplianceResults.ComplianceStatus | Should -BeFalse
+        }
+
+        It 'Returns non-compliant when a rule does not create incidents' {
+            $rules = @((& $script:newRule 'NRT' $script:bgQuery $true $false), (& $script:newRule 'NRT' $script:capQuery))
+            $response = & $script:newSentinelResponse $rules
+            Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { $response }
+
+            $result = Check-AlertsMonitor @commonParams
+            $result.ComplianceResults.ComplianceStatus | Should -BeFalse
+        }
+
+        It 'Returns non-compliant when only the BG rule exists' {
+            $response = & $script:newSentinelResponse @((& $script:newRule 'NRT' $script:bgQuery))
+            Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { $response }
+
+            $result = Check-AlertsMonitor @commonParams
+            $result.ComplianceResults.ComplianceStatus | Should -BeFalse
+        }
+
+        It 'Ignores rule kinds other than Scheduled and NRT' {
+            $rules = @((& $script:newRule 'Fusion' $script:bgQuery), (& $script:newRule 'Fusion' $script:capQuery))
+            $response = & $script:newSentinelResponse $rules
+            Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { $response }
+
+            $result = Check-AlertsMonitor @commonParams
+            $result.ComplianceResults.ComplianceStatus | Should -BeFalse
+        }
+
+        It 'Reports a permission problem when Sentinel returns 403' {
+            Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { [PSCustomObject]@{ StatusCode = 403; Content = 'Forbidden' } }
+
+            $result = Check-AlertsMonitor @commonParams
+            $result.ComplianceResults.ComplianceStatus | Should -BeFalse
+            ($result.Errors -join ' ') | Should -BeLike '*No permission to read Microsoft Sentinel*'
+        }
+
+        It 'Behaves as before when the workspace has no Sentinel (404)' {
+            Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { [PSCustomObject]@{ StatusCode = 404; Content = '' } }
+
+            $result = Check-AlertsMonitor @commonParams
+            $result.ComplianceResults.ComplianceStatus | Should -BeFalse
+            ($result.Errors -join ' ') | Should -Not -BeLike '*Sentinel*'
         }
     }
 }

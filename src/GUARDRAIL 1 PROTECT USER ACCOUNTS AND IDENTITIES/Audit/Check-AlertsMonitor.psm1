@@ -76,6 +76,44 @@ function CompareKQLQueryToPattern{
     }
 }
 
+function Get-SentinelItem {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory=$true)][string]$LAWResourceId
+    )
+
+    $path = "$LAWResourceId/providers/Microsoft.SecurityInsights/alertRules?api-version=2023-02-01"
+    $items = @()
+    while ($path) {
+        $response = Invoke-AzRestMethod -Method GET -Path $path
+        if ($response.StatusCode -ne 200) {
+            # Return the status so the caller can tell "no Sentinel" from "no permission"
+            return [PSCustomObject]@{ Items = @(); StatusCode = $response.StatusCode; Error = $response.Content }
+        }
+        $body = $response.Content | ConvertFrom-Json
+        $items += @($body.value)
+        # nextLink is a full URL, keep only the path and query
+        $path = if ($body.nextLink) { $body.nextLink -replace '^https://[^/]+' } else { $null }
+    }
+    return [PSCustomObject]@{ Items = $items; StatusCode = 200; Error = $null }
+}
+
+function Test-SentinelAlertCompliance {
+    param (
+        [Parameter(Mandatory=$true)][string]$Pattern,
+        [object[]]$AlertRules
+    )
+
+    # Scheduled and NRT (near real time) rules both carry query, enabled and incidentConfiguration
+    $matching = @($AlertRules) | Where-Object {
+        $_.kind -in @('Scheduled', 'NRT') -and
+        $_.properties.enabled -and
+        $_.properties.incidentConfiguration.createIncident -and
+        (CompareKQLQueryToPattern -pattern $Pattern -targetQuery $_.properties.query)
+    }
+    return (@($matching).Count -gt 0)
+}
+
 function Check-AlertsMonitor {
     [CmdletBinding()]
     param (
@@ -121,7 +159,7 @@ function Check-AlertsMonitor {
         "SigninLogs\s*\|\s*where.*UserPrincipalName\s*(?:==|=~|contains)\s+`"$escapedSecondUPN`"\s+or\s+UserPrincipalName\s*(?:==|=~|contains)\s+`"$escapedFirstUPN`".*"
         ,
         # Pattern 2: IN/HAS_ANY clause – both UPNs must appear inside the list (order doesn’t matter)
-        "SigninLogs\s*\|\s*where.*UserPrincipalName\s*(?:in|has_any)\s*\((?=[^)]*`"$escapedFirstUPN`")(?=[^)]*`"$escapedSecondUPN`")[^)]*\)"
+        "SigninLogs\s*\|\s*where.*UserPrincipalName\s*(?:in~?|has_any)\s*\((?=[^)]*`"$escapedFirstUPN`")(?=[^)]*`"$escapedSecondUPN`")[^)]*\)"
     )
     $BreakGlassAccountQueryMatchPattern = "`($($BreakGlassAccountQueries -join '|')`)"
 
@@ -131,7 +169,7 @@ function Check-AlertsMonitor {
 
         # 2) in()/has_any() list form — order-agnostic, requires ALL THREE present somewhere in (...)
         (
-            'AuditLogs\s*\|\s*where\s+(?:OperationName|ActivityDisplayName)\s+(?:in|has_any)\s*\(' +
+            'AuditLogs\s*\|\s*where\s+(?:OperationName|ActivityDisplayName)\s+(?:in~?|has_any)\s*\(' +
             '(?=[^)]*"Update\s+conditional access policy")' +
             '(?=[^)]*"Add\s+conditional access policy")' +
             '(?=[^)]*"Delete\s+conditional access policy")' +
@@ -334,6 +372,35 @@ function Check-AlertsMonitor {
         }
     }
 
+    # Sentinel fallback: only for items not already compliant through Azure Monitor
+    $usedSentinel = $false
+    if (-not ($signInLogsCompliance -and $auditLogsCompliance)) {
+        try {
+            $sentinel = Get-SentinelItem -LAWResourceId $LAWResourceId
+
+            if ($sentinel.StatusCode -eq 200) {
+                if (-not $signInLogsCompliance -and
+                    (Test-SentinelAlertCompliance -Pattern $BreakGlassAccountQueryMatchPattern -AlertRules $sentinel.Items)) {
+                    $signInLogsCompliance = $true; $usedSentinel = $true
+                }
+                if (-not $auditLogsCompliance -and
+                    (Test-SentinelAlertCompliance -Pattern $CAPQueryMatchPattern -AlertRules $sentinel.Items)) {
+                    $auditLogsCompliance = $true; $usedSentinel = $true
+                }
+            }
+            elseif ($sentinel.StatusCode -eq 403) {
+                [void]$ErrorList.Add("No permission to read Microsoft Sentinel analytics rules on the workspace: $($sentinel.Error)")
+            }
+            else {
+                Write-Verbose "Sentinel analytics rules not available on this workspace (HTTP $($sentinel.StatusCode))"
+            }
+        }
+        catch {
+            [void]$ErrorList.Add("Error evaluating Sentinel analytics rules: $_")
+            Write-Error "Error evaluating Sentinel analytics rules: $_"
+        }
+    }
+
     # CONDITION: If both checks are compliant then set the control as compliant
     if($signInLogsCompliance -and $auditLogsCompliance){
         $IsCompliant = $true
@@ -346,7 +413,7 @@ function Check-AlertsMonitor {
     Write-Verbose "Error Count: $($ErrorList.Count)"
 
     if($IsCompliant){
-        $Comments = $msgTable.compliantAlerts
+        $Comments = if ($usedSentinel) { $msgTable.compliantAlertsSentinel } else { $msgTable.compliantAlerts }
         Write-Verbose "Result: COMPLIANT - All alert monitoring requirements met"
     }else{
         $Comments = $msgTable.isNotCompliant + ' ' + $Comments
