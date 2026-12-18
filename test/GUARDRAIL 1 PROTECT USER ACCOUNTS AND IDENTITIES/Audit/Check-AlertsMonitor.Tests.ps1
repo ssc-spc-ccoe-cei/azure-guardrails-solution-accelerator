@@ -297,6 +297,17 @@ Describe 'Check-AlertsMonitor' {
             $result.ComplianceResults.Comments | Should -Be $script:msgTable.compliantAlertsSentinel
         }
 
+        It 'Reads Sentinel with a preview API version because stable versions hide NRT rules' {
+            $rules = @((& $script:newRule 'NRT' $script:bgQuery), (& $script:newRule 'NRT' $script:capQuery))
+            $response = & $script:newSentinelResponse $rules
+            $empty = & $script:newSentinelResponse @()
+            # Mimics the service: NRT rules only come back when the request uses a preview api-version
+            Mock Invoke-AzRestMethod -ModuleName Check-AlertsMonitor { if ($Path -match 'api-version=.*-preview') { $response } else { $empty } }
+
+            $result = Check-AlertsMonitor @commonParams
+            $result.ComplianceResults.ComplianceStatus | Should -BeTrue
+        }
+
         It 'Returns compliant for a Scheduled BG rule that uses in~' {
             $rules = @((& $script:newRule 'Scheduled' $script:bgQueryInTilde), (& $script:newRule 'Scheduled' $script:capQuery))
             $response = & $script:newSentinelResponse $rules

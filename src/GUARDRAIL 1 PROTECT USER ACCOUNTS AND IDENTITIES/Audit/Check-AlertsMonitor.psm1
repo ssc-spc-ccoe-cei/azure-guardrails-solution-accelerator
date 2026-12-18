@@ -82,7 +82,8 @@ function Get-SentinelItem {
         [Parameter(Mandatory=$true)][string]$LAWResourceId
     )
 
-    $path = "$LAWResourceId/providers/Microsoft.SecurityInsights/alertRules?api-version=2023-02-01"
+    # shortcut: NRT rules are only listed by preview API versions (stable versions, including 2023-02-01 and later, hide them), move to a stable version once NRT is listed there
+    $path = "$LAWResourceId/providers/Microsoft.SecurityInsights/alertRules?api-version=2023-12-01-preview"
     $items = @()
     while ($path) {
         $response = Invoke-AzRestMethod -Method GET -Path $path
