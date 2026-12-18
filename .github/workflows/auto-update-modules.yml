@@ -6,7 +6,6 @@ on:
     paths:
       - 'setup/tags.json'
     branches:
-      - main
       - 'release/**'
 env:
   ARTIFACT_NAME: PowerShell.Workflows.Modules.ScriptSigning
@@ -157,7 +156,7 @@ jobs:
           git config --global user.name "Release Bot"
 
           # Update modules on the branch that started this workflow.
-          # A merged PR creates a push to its target branch, so this works for main and release branches.
+          # A merged PR creates a push to its target branch for teh release only, so this works for release branches.
           target_branch="${GITHUB_REF_NAME}"
 
           # This workflow should only create module update PRs for supported release flows.
