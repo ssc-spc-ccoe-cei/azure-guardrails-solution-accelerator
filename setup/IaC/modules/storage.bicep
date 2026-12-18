@@ -15,6 +15,7 @@ resource guardrailsStorage 'Microsoft.Storage/storageAccounts@2021-06-01' = {
   properties: {
     accessTier: 'Hot'
     allowBlobPublicAccess: false
+    allowCrossTenantReplication: false
     // Use Entra-based blob access instead of Shared Key.
     allowSharedKeyAccess: false
     supportsHttpsTrafficOnly: true
