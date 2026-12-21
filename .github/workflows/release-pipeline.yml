@@ -10,8 +10,43 @@ env:
   ARTIFACT_NAME: PowerShell.Workflows.Release.ScriptSigning
 
 jobs:
+  # Tag triggers cannot be filtered by branch, so only release tags on release/* branches proceed.
+  # Other runs are cancelled (not skipped) so "Deploy to Dev environment upon Release" does not fire.
+  verify-release-branch:
+    name: Verify tag is on a release branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      is_release_branch: ${{ steps.check.outputs.is_release_branch }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check branches containing tagged commit
+        id: check
+        run: |
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+          branches=$(git branch -r --contains "$GITHUB_SHA" --format='%(refname:short)')
+          echo "Branches containing $GITHUB_SHA:"
+          echo "$branches"
+          if echo "$branches" | grep -qE '^origin/release/'; then
+            echo "is_release_branch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Tag $GITHUB_REF_NAME is not on a release/* branch (e.g. main). Release cancelled."
+            echo "is_release_branch=false" >> "$GITHUB_OUTPUT"
+            gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   release:
     name: Sign, Test, and Release
+    needs: verify-release-branch
+    if: ${{ needs.verify-release-branch.outputs.is_release_branch == 'true' }}
     runs-on: windows-latest
     environment: test
     permissions:
