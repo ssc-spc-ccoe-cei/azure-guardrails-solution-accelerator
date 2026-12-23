@@ -144,6 +144,7 @@ module LAW 'modules/loganalyticsworkspace.bicep' = if ((deployLAW && newDeployme
     updateWorkbook: updateWorkbook
     updateCoreResources: updateCoreResources
     mfaGracePeriod: mfaGracePeriod
+    SecurityLAWResourceId: SecurityLAWResourceId
   }
 }
 

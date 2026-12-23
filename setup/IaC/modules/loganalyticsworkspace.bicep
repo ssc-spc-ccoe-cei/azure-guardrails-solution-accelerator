@@ -10,6 +10,7 @@ param newDeployment bool = true
 param updateWorkbook bool = false
 param updateCoreResources bool = false
 param mfaGracePeriod string
+param SecurityLAWResourceId string
 var wb = loadTextContent('gr.workbook')
 var wbWithMfaGrace = replace(wb, '__MFA_GRACE_PERIOD__', mfaGracePeriod)
 // The French workbook translates headings, labels, summaries and query-generated MFA messages.
@@ -995,7 +996,7 @@ resource f5 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' 
   properties: {
     category: 'gr_functions'
     displayName: 'gr_mfa_evaluation'
-    query: '''
+    query: replace('''
 let reportTime = ReportTime;
 let mfaGracePeriodDays = toint(mfaGracePeriod);
 let MfaGracePeriod = mfaGracePeriodDays * 1d;
@@ -1116,13 +1117,28 @@ let externalUsersToEvaluate = externalUsersWithTrustInfo
 | project-away PartnerTenantId, InboundMfaTrust, effectiveMfaTrust, shouldExcludeExternalUser, userHomeTenantId;
 let excludedExternalUserCount = toscalar(externalUsersToExclude | summarize count());
 let userData = union internalUsers, externalUsersToEvaluate;
-// users within grace
-let usersWithinGrace = userData
-| extend gracePeriodEnd = CreatedDateTime_t + MfaGracePeriod
+// Get the most recent "Enable account" event per user from AuditLogs table
+// This captures when a disabled user account was re-enabled (reactivated)
+// Use cross-workspace query to access AuditLogs from the security LAW
+let ReactivationEvents = workspace('__SECURITY_LAW_RESOURCE_ID__').AuditLogs
+| where OperationName == "Enable account"
+| where Result == "success"
+| extend UserId = tostring(TargetResources[0].id)
+| where isnotempty(UserId)
+| summarize LastReactivationDate = max(TimeGenerated) by UserId;
+// Join user data with reactivation events to calculate effective grace period start date
+let userDataWithReactivation = userData
+| extend UserId = tostring(id_g)
+| join kind=leftouter ReactivationEvents on UserId
+| extend effectiveStartDate = max_of(CreatedDateTime_t, coalesce(LastReactivationDate, CreatedDateTime_t))
+| project-away UserId, UserId1, LastReactivationDate;
+// users within grace - using effective start date (later of creation or reactivation)
+let usersWithinGrace = userDataWithReactivation
+| extend gracePeriodEnd = effectiveStartDate + MfaGracePeriod
 | where now() < gracePeriodEnd;
 let gracePeriodCount = toscalar(usersWithinGrace | summarize count());
-let userDataFiltered = userData
-| extend gracePeriodEnd = CreatedDateTime_t + MfaGracePeriod
+let userDataFiltered = userDataWithReactivation
+| extend gracePeriodEnd = effectiveStartDate + MfaGracePeriod
 | extend isWithinGracePeriod = now() < gracePeriodEnd
 | where isWithinGracePeriod == false;
 let validSystemMethods = dynamic(["Fido2", "HardwareOTP"]);
@@ -1213,7 +1229,7 @@ finalSummary
     Comments = Comments,
     itsgcode = "IA2(1)",
     TimeGenerated = now()
-'''
+''', '__SECURITY_LAW_RESOURCE_ID__', SecurityLAWResourceId)
     functionAlias: 'gr_mfa_evaluation'
     functionParameters: 'ReportTime:string, mfaGracePeriod:string, auditLocale:string = ""'
     version: 2
@@ -1226,7 +1242,7 @@ resource f6 'Microsoft.OperationalInsights/workspaces/savedSearches@2020-08-01' 
   properties: {
     category: 'gr_functions'
     displayName: 'gr_non_mfa_users'
-    query: '''
+    query: replace('''
 let reportTime = ReportTime;
 let mfaGracePeriodDays = toint(mfaGracePeriod);
 let MfaGracePeriod = mfaGracePeriodDays * 1d;
@@ -1320,10 +1336,25 @@ let userData = GuardrailsUserRaw_CL
 // Agent ID users and Bookings scheduling mailboxes cannot register MFA, so they are not remediable findings.
 | where agentUserExcluded == false and bookingsMailboxExcluded == false
 | extend CreatedDateTime_t = iff(isnull(createdDateTime_t), now(), todatetime(createdDateTime_t));
+// Get the most recent "Enable account" event per user from AuditLogs table
+// This captures when a disabled user account was re-enabled (reactivated)
+// Use cross-workspace query to access AuditLogs from the security LAW
+let ReactivationEvents = workspace('__SECURITY_LAW_RESOURCE_ID__').AuditLogs
+| where OperationName == "Enable account"
+| where Result == "success"
+| extend UserId = tostring(TargetResources[0].id)
+| where isnotempty(UserId)
+| summarize LastReactivationDate = max(TimeGenerated) by UserId;
+// Join user data with reactivation events to calculate effective grace period start date
+let userDataWithReactivation = userData
+| extend UserId = tostring(id_g)
+| join kind=leftouter ReactivationEvents on UserId
+| extend effectiveStartDate = max_of(CreatedDateTime_t, coalesce(LastReactivationDate, CreatedDateTime_t))
+| project-away UserId, UserId1, LastReactivationDate;
 let validSystemMethods = dynamic(["Fido2", "HardwareOTP"]);
 let validMfaMethods = dynamic(["microsoftAuthenticatorPush", "mobilePhone", "softwareOneTimePasscode", "hardwareOneTimePasscode", "passKeyDeviceBound", "windowsHelloForBusiness", "fido2SecurityKey", "passKeyDeviceBoundAuthenticator", "passKeyDeviceBoundWindowsHello", "temporaryAccessPass"]);
-let mfaAnalysis = userData
-| extend gracePeriodEnd = CreatedDateTime_t + MfaGracePeriod
+let mfaAnalysis = userDataWithReactivation
+| extend gracePeriodEnd = effectiveStartDate + MfaGracePeriod
 | extend isWithinGracePeriod = now() < gracePeriodEnd
 | extend 
     sysPreferredValue = column_ifexists("systemPreferredAuthenticationMethods_s", ""),
@@ -1400,7 +1431,7 @@ union
         LastSignIn = "N/A",
         Comments = tostring(localizedMessages["noNonCompliantUsers"])
 )
-'''
+''', '__SECURITY_LAW_RESOURCE_ID__', SecurityLAWResourceId)
     functionAlias: 'gr_non_mfa_users'
     functionParameters: 'ReportTime:string, mfaGracePeriod:string, workbookLocale:string = ""'
     version: 2
